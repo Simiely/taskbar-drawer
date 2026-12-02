@@ -33,6 +33,7 @@ public sealed class TaskbarChipWindow : Window
     private readonly Border _root;
     private readonly ContentControl _badge;
     private readonly TextBlock _text;
+    private readonly StackPanel _rows;
     private readonly ToolTip _tooltip;
     private IntPtr _hwnd;
     private bool _expanded;
@@ -84,6 +85,13 @@ public sealed class TaskbarChipWindow : Window
             TextAlignment = TextAlignment.Center,
             // 竖排任务栏只有 ~100 px 宽：场景名太长时省略，而不是被窗口边缘硬切掉。
             TextTrimming = TextTrimming.CharacterEllipsis
+        };
+
+        // 竖排监控条的「左标签 + 右数值」两列行容器；只在只读统计条上使用。
+        _rows = new StackPanel
+        {
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Stretch
         };
 
         var panel = new Grid
@@ -208,10 +216,13 @@ public sealed class TaskbarChipWindow : Window
         {
             _root.Padding = new Thickness(3, 2, 3, 2);
             _text.FontSize = 10;
-            ApplyText(_shortText ?? _fullText);
-            _text.Visibility = Visibility.Visible;
             _badge.Margin = new Thickness(0, 0, 0, 1);
             _badge.HorizontalAlignment = HorizontalAlignment.Center;
+
+            // 只读统计条：竖排用「左标签 + 右数值」两列，标签贴左、数值贴右，中间自然留白。
+            bool twoColumns = !Interactive && _segments is { Count: > 0 };
+            if (twoColumns) ApplyVerticalRows();
+            else ApplyText(_shortText ?? _fullText);
 
             if (_root.Child is not StackPanel)
             {
@@ -223,14 +234,21 @@ public sealed class TaskbarChipWindow : Window
                 };
                 stack.Children.Add(_badge);
                 stack.Children.Add(_text);
+                stack.Children.Add(_rows);
                 _root.Child = stack;
             }
+
+            var stackPanel = (StackPanel)_root.Child;
+            stackPanel.HorizontalAlignment = twoColumns ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+            _rows.Visibility = twoColumns ? Visibility.Visible : Visibility.Collapsed;
+            _text.Visibility = twoColumns ? Visibility.Collapsed : Visibility.Visible;
         }
         else
         {
             _root.Padding = new Thickness(8, 0, 8, 0);
             _text.FontSize = TextFontSize;
             ApplyText(_fullText);
+            _rows.Visibility = Visibility.Collapsed;
             _text.Visibility = Visibility.Visible;
             _badge.Margin = new Thickness(0, 0, 5, 0);
             _badge.HorizontalAlignment = HorizontalAlignment.Center;
@@ -282,10 +300,72 @@ public sealed class TaskbarChipWindow : Window
         }
     }
 
+    /// <summary>
+    /// 竖排监控条逐行渲染：每行拆成「左标签 + 右数值」（CPU / 15%、内存 / 49%、↑ / 26.3K），
+    /// 标签贴左、数值贴右，中间自然留白；告警项整行用红色。
+    /// </summary>
+    private void ApplyVerticalRows()
+    {
+        _rows.Children.Clear();
+        if (_segments == null) return;
+
+        foreach (var segment in _segments)
+        {
+            foreach (string line in segment.Text.Split('\n'))
+            {
+                if (line.Length == 0) continue;
+                _rows.Children.Add(CreateRow(line, segment.Alert));
+            }
+        }
+    }
+
+    private static Grid CreateRow(string line, bool alert)
+    {
+        var row = new Grid
+        {
+            Height = 14,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        int split = line.IndexOf(' ');
+        string label = split > 0 ? line[..split] : line;
+        string value = split > 0 ? line[(split + 1)..].TrimStart() : "";
+
+        var brush = alert ? Theme.DangerBrush : Theme.TextPrimary;
+        var left = new TextBlock
+        {
+            Text = label,
+            FontFamily = Ui.Font,
+            FontSize = 10,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = brush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var right = new TextBlock
+        {
+            Text = value,
+            FontFamily = Ui.Font,
+            FontSize = 10,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = brush,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            TextAlignment = TextAlignment.Right
+        };
+        Grid.SetColumn(left, 0);
+        Grid.SetColumn(right, 1);
+        row.Children.Add(left);
+        row.Children.Add(right);
+        return row;
+    }
+
     private void DetachChildren()
     {
         if (_badge.Parent is Panel badgeParent) badgeParent.Children.Remove(_badge);
         if (_text.Parent is Panel textParent) textParent.Children.Remove(_text);
+        if (_rows.Parent is Panel rowsParent) rowsParent.Children.Remove(_rows);
     }
 
     /// <summary>按物理像素摆放；首次显示时先设好 DIP 位置再 Show，避免在屏幕左上角闪一下。</summary>
