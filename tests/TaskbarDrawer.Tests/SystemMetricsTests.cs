@@ -131,14 +131,25 @@ public class SystemMetricsTests
     }
 
     [Fact]
-    public void Pick_手动网卡断开时回退默认路由()
+    public void Pick_手动网卡断开时仍保持选择()
     {
         var samples = new[]
         {
             Sample("nic-1", true, 12, 100),
             Sample("nic-2", false, 22, 50)
         };
-        Assert.Equal("nic-1", NetworkInterfaceRules.Pick(samples, 12, "nic-2")?.Id);
+        Assert.Equal("nic-2", NetworkInterfaceRules.Pick(samples, 12, "nic-2")?.Id);
+    }
+
+    [Fact]
+    public void Pick_手动网卡被移除时回退默认路由()
+    {
+        var samples = new[]
+        {
+            Sample("nic-1", true, 12, 100),
+            Sample("nic-2", true, 22, 50)
+        };
+        Assert.Equal("nic-1", NetworkInterfaceRules.Pick(samples, 12, "nic-removed")?.Id);
     }
 
     [Fact]

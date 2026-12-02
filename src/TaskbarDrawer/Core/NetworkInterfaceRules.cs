@@ -27,12 +27,13 @@ public static class NetworkInterfaceRules
     {
         if (samples == null || samples.Count == 0) return null;
 
-        // 用户手动选的网卡还在线时优先；断开 / 被移除就继续往下回退。
+        // 用户手动选的网卡只要还在列表里就用它，即使当前未连接：
+        // 断开期间网速为 0，重新连接后继续统计，选择不会跳回自动。
         if (!string.IsNullOrEmpty(preferredId))
         {
             foreach (var sample in samples)
             {
-                if (sample.IsUp && string.Equals(sample.Id, preferredId, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(sample.Id, preferredId, StringComparison.OrdinalIgnoreCase))
                     return sample;
             }
         }
