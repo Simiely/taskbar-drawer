@@ -42,6 +42,7 @@ related: []
 |---|---|---|---|---|
 | [第 1 轮走查报告](../walkthrough/report-1.md) | active | @simiely | normal | `docs/walkthrough/scenarios.md` |
 | [第 2 轮走查报告（1.17–1.20.3 能力补齐）](../walkthrough/report-2.md) | active | @simiely | normal | `docs/walkthrough/scenarios.md` |
+| [第 3 轮走查报告（1.21–1.22.1 拖放与设置变更面）](../walkthrough/report-3.md) | active | @simiely | normal | `docs/walkthrough/scenarios.md` |
 
 ## Pitfalls
 
@@ -61,6 +62,7 @@ related: []
 | [问题：窗口关掉了，胶囊上的数字要等 2.5 s；「已关闭 N 个」也是假的（1.10.0）](../问题记录/1-10-0-events.md) | medium | 结束场景成员的进程后胶囊计数要等 2.5 秒；关闭窗口弹保存框却仍报「已关闭 N 个」。 | `docs.architecture` | resolved |
 | [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md) | medium | README 承诺再点收起，实际点击无反应。 | `docs.architecture` | resolved |
 | [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | medium | 网卡菜单里点某块网卡偶尔没反应，需要点两次；鼠标悬停时行会闪烁。 | `docs.architecture` | resolved |
+| [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md) | medium | 先启动 TaskbarDrawer（内置拖放开着），再手动启动独立版 TaskbarDrop，把文件拖到任务栏图标上会打开两份（或两个窗口）。 | `docs.architecture` | resolved |
 | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | medium | 胶囊截图和任务栏一致但点不到，持续 0–30 秒。 | `docs.architecture` | resolved |
 | [问题：补 AutomationId 补了个寂寞——Border 在 UIA 里是透明的（1.9.1）](../问题记录/1-9-1-uia-button.md) | medium | 给面板 / 详情窗的点击控件挂 AutomationId，UIA 树里一个都找不到。 | `docs.architecture` | resolved |
 
@@ -81,6 +83,7 @@ related: []
 | `docs.problems.1-2-1-group-chip` | [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md) | explanation | pitfall | resolved |
 | `docs.problems.1-20-1-network-menu-rebuild` | [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | explanation | pitfall | resolved |
 | `docs.problems.1-20-3-scene-reclaim` | [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | explanation | pitfall | resolved |
+| `docs.problems.1-22-2-drop-mutex` | [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-0-chip-not-clickable` | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-1-chip-zorder` | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | explanation | pitfall | resolved |
 | `docs.problems.1-8-1-scene-open` | [问题：单窗口模式打开场景后，其它窗口不最小化、场景还在 z 序最下面（1.8.1）](../问题记录/1-8-1-scene-open.md) | explanation | pitfall | resolved |
@@ -93,4 +96,5 @@ related: []
 | `docs.walkthrough.capabilities` | [走查能力清单](../walkthrough/capabilities.md) | reference | note | active |
 | `docs.walkthrough.report1` | [第 1 轮走查报告](../walkthrough/report-1.md) | reference | report | active |
 | `docs.walkthrough.report2` | [第 2 轮走查报告（1.17–1.20.3 能力补齐）](../walkthrough/report-2.md) | reference | report | active |
+| `docs.walkthrough.report3` | [第 3 轮走查报告（1.21–1.22.1 拖放与设置变更面）](../walkthrough/report-3.md) | reference | report | active |
 | `docs.walkthrough.scenarios` | [走查素材与覆盖矩阵](../walkthrough/scenarios.md) | reference | note | active |

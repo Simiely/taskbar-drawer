@@ -21,7 +21,7 @@ related: []
 
 （无）
 
-## 已解决（16）
+## 已解决（17）
 
 | 严重度 | 坑 | 症状 | scope |
 |---|---|---|---|
@@ -37,6 +37,7 @@ related: []
 | medium | [问题：窗口关掉了，胶囊上的数字要等 2.5 s；「已关闭 N 个」也是假的（1.10.0）](../问题记录/1-10-0-events.md) | 结束场景成员的进程后胶囊计数要等 2.5 秒；关闭窗口弹保存框却仍报「已关闭 N 个」。 | `general` |
 | medium | [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md) | README 承诺再点收起，实际点击无反应。 | `general` |
 | medium | [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | 网卡菜单里点某块网卡偶尔没反应，需要点两次；鼠标悬停时行会闪烁。 | `general` |
+| medium | [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md) | 先启动 TaskbarDrawer（内置拖放开着），再手动启动独立版 TaskbarDrop，把文件拖到任务栏图标上会打开两份（或两个窗口）。 | `general` |
 | medium | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | 胶囊截图和任务栏一致但点不到，持续 0–30 秒。 | `general` |
 | medium | [问题：补 AutomationId 补了个寂寞——Border 在 UIA 里是透明的（1.9.1）](../问题记录/1-9-1-uia-button.md) | 给面板 / 详情窗的点击控件挂 AutomationId，UIA 树里一个都找不到。 | `general` |
 | low | [问题：关闭窗口数量虚高（1 个窗口报 5 个）](../问题记录/history-close-count.md) | 只关 1 个窗口却提示关了 5 个。 | `general` |
@@ -58,6 +59,7 @@ related: []
 - [问题：窗口关掉了，胶囊上的数字要等 2.5 s；「已关闭 N 个」也是假的（1.10.0）](../问题记录/1-10-0-events.md)（medium）
 - [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md)（medium）
 - [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md)（medium）
+- [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md)（medium）
 - [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md)（medium）
 - [问题：补 AutomationId 补了个寂寞——Border 在 UIA 里是透明的（1.9.1）](../问题记录/1-9-1-uia-button.md)（medium）
 - [问题：关闭窗口数量虚高（1 个窗口报 5 个）](../问题记录/history-close-count.md)（low）
@@ -66,7 +68,7 @@ related: []
 
 ## 按 scope
 
-### `general`（16）
+### `general`（17）
 
 - [问题：浏览器切过标签页，场景重开时两个窗口互相换位（1.11.0）](../问题记录/1-11-0-identity.md)（high）
 - [问题：移除的窗口又被关场景写回快照（1.13.7）](../问题记录/1-13-7-remove-window.md)（high）
@@ -80,6 +82,7 @@ related: []
 - [问题：窗口关掉了，胶囊上的数字要等 2.5 s；「已关闭 N 个」也是假的（1.10.0）](../问题记录/1-10-0-events.md)（medium）
 - [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md)（medium）
 - [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md)（medium）
+- [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md)（medium）
 - [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md)（medium）
 - [问题：补 AutomationId 补了个寂寞——Border 在 UIA 里是透明的（1.9.1）](../问题记录/1-9-1-uia-button.md)（medium）
 - [问题：关闭窗口数量虚高（1 个窗口报 5 个）](../问题记录/history-close-count.md)（low）

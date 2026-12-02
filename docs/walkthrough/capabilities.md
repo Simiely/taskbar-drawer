@@ -1,7 +1,7 @@
 ---
 id: docs.walkthrough.capabilities
 title: 走查能力清单
-summary: 按 scenario-walkthrough 步骤 1 盘点 taskbar-drawer 的真实能力（C-01…C-28）与入口，作为素材生成的唯一依据。
+summary: 按 scenario-walkthrough 步骤 1 盘点 taskbar-drawer 的真实能力（C-01…C-29）与入口，作为素材生成的唯一依据。
 type: reference
 kind: note
 status: active
@@ -59,6 +59,7 @@ related: []
 | C-26 | 托盘图标固定：启动写 Win11 通知区 `IsPromoted=1`，默认显示、不进 `^` 折叠区 | 启动 | 只改本 exe 条目，不重启 Explorer |
 | C-27 | 场景重启认领：启动时把已开着的场景窗口接回运行时组，单窗口模式不误隐藏 | 启动 | 只认可见窗口；只接入，不移动 / 不隐藏 |
 | C-28 | 排除管理：内置资源管理器 + 添加已打开的应用，单窗口模式对非场景排除项跳过 | E-4「排除管理」 | 属于场景的窗口不受排除影响；规则按 exe 全路径 |
+| C-29 | 拖放打开：把文件拖到任务栏应用图标上，用对应应用打开（1.22.0 起默认开） | 自动覆盖层；E-4「拖放打开」 | 只处理文件拖放；任务栏空白 / 开始等外壳按钮不启动；UWP 走执行别名，无别名的应用不支持；与独立版 TaskbarDrop 双向互斥 |
 
 ## 三、硬限制（素材不得假设超出）
 

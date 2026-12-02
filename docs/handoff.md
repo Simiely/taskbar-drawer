@@ -19,6 +19,7 @@ related: []
 
 ## 当前状态
 
+- 版本 **1.22.2（未发布）**：走查第 3 轮（scenario-walkthrough）覆盖 1.21–1.22.1 变更面，新增素材 S-25–S-32；修 W-01 内置拖放 / 独立版互斥单向（内置版改为持有 `Local\TaskbarDrop.SingleInstance`）、W-02 刷新间隔非档位值显示不一致；构建 0/0，单测 **285/285**；报告 `docs/walkthrough/report-3.md`，坑 `docs/问题记录/1-22-2-drop-mutex.md`
 - 版本 **1.22.1（已发布）**：代码审核 Wave A + B + C——设置读写失败可见（`.corrupt` 备份 + Toast + 日志）、5 处空 `catch` 补日志、150 ms 合并常量、屏归属统一 `DisplayRules.BelongsTo`、面板热键初始文案不写死、隐藏面板关闭网卡弹层、`chip anchor` 基线日志；抽 `Core/TaskbarAnchor`（胶囊几何纯函数）、`Core/MonitorIntervalRules`（1–10 秒 / 1·2·5 档位）、`UI/ScreenPlacement`（多屏工作区 / DPI）、`UI/StateSignature`（四处签名统一）、`NetworkInterfacePresentation`（网卡文案）；构建 0/0，单测 **285/285**。B2 复核：`Capture` 与 `ExclusionReason` 不是重复准入，保留现状；B3（拆 `Apply`）暂缓，等有具体回归再动；**tag `v1.22.1` 已推送，Release 已发布**——资产 `TaskbarDrawer-1.22.1-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow run `46837075919` success；本机部署 `D:\Tool\TaskbarDrawer-1.22.1-win-x64`（自启项已指向该目录）；走查①多屏与竖排已过（面板拖到副屏可回原位置），高 DPI 待覆盖
 - 版本 **1.22.0**：拖放打开并入主程序（默认开），支持 StartAllBack 竖排任务栏；移除系统监控「紧凑格式」；面板两列排布——监控「网速 | 网卡、CPU | 内存」，开关 2×2「开机自启 | 拖放打开 / 单窗口模式 | 排除管理」；独立版 TaskbarDrop 保留为附件；**tag `v1.22.0` 已推送，GitHub Release 已发布**——资产 `TaskbarDrawer-1.22.0-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`；本机部署 `D:\Tool\TaskbarDrawer-1.22.0-win-x64`（自启项已指向该目录）
 - 版本 **1.21.0**：附件 `attachments/TaskbarDrop` 入库（TaskbarDrop 0.2.2，源码 + SVG 图标 + 独立发布包）；**tag `v1.21.0` 已推送，GitHub Release 已发布**——资产 `TaskbarDrawer-1.21.0-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow success；本机部署 `D:\Tool\TaskbarDrawer-1.21.0-win-x64`；主程序功能未变，拖放能力融合见待办
@@ -85,6 +86,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 - 第 1 轮已完成：[能力清单](walkthrough/capabilities.md) → [素材 + 矩阵](walkthrough/scenarios.md) → [报告](walkthrough/report-1.md)，修掉 11 个问题
 - **1.15.5 实机复测**：飞书场景展开 / 不展开两种状态下打开聊天里的图片、视频，飞书主窗口都不应被最小化；日志出现 `保留宿主 0x…(pid=19236)` 即命中
 - 第 2 轮已完成：[报告](walkthrough/report-2.md)——能力清单补到 C-28、场景矩阵补到 S-24，复核 1.20.1 / 1.20.3 两处修复；**是能力补齐 + 修复回归，不是全量重走**
+- 第 3 轮已完成（1.22.2）：[报告](walkthrough/report-3.md)——补 C-29 拖放打开与 S-25–S-32，覆盖 1.21–1.22.1 变更面；修 W-01 内置 / 独立版拖放互斥单向（坑 `docs/问题记录/1-22-2-drop-mutex.md`）、W-02 刷新间隔非档位值显示不一致；其余链路通顺，回归 285/285
 - **第 2 轮遗留抽检**（1.22.1 实机）：① 多屏 + 竖排已过——竖排胶囊锚点日志正常（`chip anchor ... vertical=True`），面板拖到副屏后关闭再打开回到副屏原位置（`settings.json` `PanelLeft=-1473`）；**高 DPI 未覆盖**（两台均 100%，暂不阻塞发布，后续改缩放再补）；② 排除管理「添加已打开窗口 / 关闭资源管理器开关」全链；③ 网卡长时断开 / 重连；④ 自启 / 热键 / 提权 仍待走查。收敛判据见方法 C1（🔴 清零 + 两轮递减 + 回归全绿）
 
 ## 已落地：任务栏残留圆点（1.6.7 起）

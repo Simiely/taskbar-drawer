@@ -706,9 +706,8 @@ public sealed class MainPanelWindow : Window
         _monitorNetRow.Set(network);
         _monitorCpuRow.Set(cpu);
         _monitorMemRow.Set(memory);
-        _monitorInterval = MonitorIntervalRules.Options.Contains(intervalSeconds)
-            ? intervalSeconds
-            : MonitorIntervalRules.MinSeconds;
+        // 配置可能被手改成非档位值（1–10 内）：显示真实秒数，别让「1 秒」和实际刷新率对不上。
+        _monitorInterval = MonitorIntervalRules.Normalize(intervalSeconds);
         _monitorIntervalRow.SetSummary(MonitorIntervalRules.Describe(_monitorInterval));
     }
 

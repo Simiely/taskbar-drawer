@@ -11,6 +11,9 @@ internal sealed class DropBridge : IDisposable
     private const int IdleInterval = 200;   // 空闲 5 次/秒，只查一次按键状态
     private const int ActiveInterval = 15;  // 按住鼠标时提速，保证拖拽第一时间武装
 
+    /// <summary>独立版 TaskbarDrop 的互斥体名：谁先创建谁生效，后来者看到 created=false 就退出。</summary>
+    private const string StandaloneMutexName = @"Local\TaskbarDrop.SingleInstance";
+
     private readonly DropLog log;
     private readonly AppResolver resolver;
     private readonly Launcher launcher;
@@ -18,6 +21,7 @@ internal sealed class DropBridge : IDisposable
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMilliseconds(IdleInterval) };
     private readonly DispatcherTimer maintain = new() { Interval = TimeSpan.FromSeconds(3) };
 
+    private Mutex? instanceMutex;
     private string signature = "";
     private bool armed;
     private bool wasDown;
@@ -37,7 +41,7 @@ internal sealed class DropBridge : IDisposable
     public bool Start()
     {
         if (running) return true;
-        if (StandaloneRunning())
+        if (!AcquireInstanceMutex())
         {
             log.WriteLine("检测到独立版 TaskbarDrop 正在运行，内置拖放暂不启动");
             return false;
@@ -57,18 +61,26 @@ internal sealed class DropBridge : IDisposable
         return true;
     }
 
-    /// <summary>独立版与内置版会各建一套覆盖层，重复收到同一个 Drop，必须只留一个。</summary>
-    private static bool StandaloneRunning()
+    /// <summary>
+    /// 双向互斥：独立版先跑时这里拿不到（created=false）；内置版先跑时持有同名互斥体，
+    /// 独立版之后再启动会看到 created=false 自己退出——避免两套覆盖层重复处理同一次拖放。
+    /// </summary>
+    private bool AcquireInstanceMutex()
     {
         try
         {
-            if (!Mutex.TryOpenExisting(@"Local\TaskbarDrop.SingleInstance", out var mutex)) return false;
-            mutex.Dispose();
-            return true;
-        }
-        catch
-        {
+            instanceMutex = new Mutex(false, StandaloneMutexName, out bool created);
+            if (created) return true;
+            instanceMutex.Dispose();
+            instanceMutex = null;
             return false;
+        }
+        catch (Exception ex)
+        {
+            // 互斥体本身建不出来（极罕见）：宁可让内置拖放继续用，也不要整块功能消失。
+            log.WriteLine("拖放互斥体创建失败: " + ex.Message);
+            instanceMutex = null;
+            return true;
         }
     }
 
@@ -242,6 +254,8 @@ internal sealed class DropBridge : IDisposable
         overlays.Clear();
         signature = "";
         armed = false;
+        instanceMutex?.Dispose();
+        instanceMutex = null;
         log.WriteLine("拖放覆盖层已停止");
     }
 

@@ -27,6 +27,7 @@ related: []
 | `docs.architecture` | [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-2-1-group-chip.md` |
 | `docs.architecture` | [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-20-1-network-menu-rebuild.md` |
 | `docs.architecture` | [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-20-3-scene-reclaim.md` |
+| `docs.architecture` | [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-22-2-drop-mutex.md` |
 | `docs.architecture` | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-7-0-chip-not-clickable.md` |
 | `docs.architecture` | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-7-1-chip-zorder.md` |
 | `docs.architecture` | [问题：单窗口模式打开场景后，其它窗口不最小化、场景还在 z 序最下面（1.8.1）](../问题记录/1-8-1-scene-open.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-8-1-scene-open.md` |
