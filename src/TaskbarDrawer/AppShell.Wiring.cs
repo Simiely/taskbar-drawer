@@ -108,8 +108,10 @@ public sealed partial class AppShell
     {
         _metrics = new SystemMetricsService(Dispatcher.CurrentDispatcher, new Win32SystemMetricsReader());
         _metrics.Updated += metrics => Safe("metrics.update", () =>
-            _chips.SetStats(MonitorAny, FormatMonitorText(metrics), MonitorWidthText(), MonitorTooltip));
+            _chips.SetStats(MonitorAny, FormatMonitorText(metrics), MonitorWidthText(), MonitorTooltip,
+                FormatMonitorVerticalText(metrics)));
         ApplyMonitorSettings();
+        _chips.SetVerticalChipStyle(_settings.VerticalChipStyle == "badgeOnly");
     }
 
     /// <summary>面板勾选 / 改间隔后调用：立即生效，不用重启。</summary>
@@ -117,7 +119,14 @@ public sealed partial class AppShell
     {
         _metrics.IntervalSeconds = _settings.MonitorIntervalSeconds;
         _metrics.Enabled = MonitorAny;
-        _chips.SetStats(MonitorAny, FormatMonitorText(_metrics.Current), MonitorWidthText(), MonitorTooltip);
+        _chips.SetStats(MonitorAny, FormatMonitorText(_metrics.Current), MonitorWidthText(), MonitorTooltip,
+            FormatMonitorVerticalText(_metrics.Current));
+    }
+
+    /// <summary>竖排胶囊样式切换：twoLine / badgeOnly，立即重排。</summary>
+    private void ApplyVerticalChipStyle()
+    {
+        _chips.SetVerticalChipStyle(_settings.VerticalChipStyle == "badgeOnly");
     }
 
     private void SetMonitorSetting(Action<AppSettings> change)
@@ -145,6 +154,20 @@ public sealed partial class AppShell
         if (_settings.MonitorMemory)
             parts.Add(_settings.MonitorCompact ? $"{metrics.MemoryPercent:0}%" : $"内存 {metrics.MemoryPercent:0}%");
         return string.Join("  ", parts);
+    }
+
+    /// <summary>竖排任务栏专用：每项一行，短标签保证 40 px 内宽可读。</summary>
+    private string FormatMonitorVerticalText(SystemMetrics metrics)
+    {
+        var lines = new List<string>();
+        if (_settings.MonitorNetwork)
+        {
+            lines.Add($"↑ {SystemMetricsMath.FormatSpeed(metrics.NetUpBytesPerSecond)}");
+            lines.Add($"↓ {SystemMetricsMath.FormatSpeed(metrics.NetDownBytesPerSecond)}");
+        }
+        if (_settings.MonitorCpu) lines.Add($"C {metrics.CpuPercent:0}%");
+        if (_settings.MonitorMemory) lines.Add($"M {metrics.MemoryPercent:0}%");
+        return string.Join('\n', lines);
     }
 
     /// <summary>
@@ -270,6 +293,13 @@ public sealed partial class AppShell
             () => SetMonitorSetting(s => s.MonitorCompact = value));
         _panel.MonitorIntervalRequested += value => Safe("panel.monitorInterval",
             () => SetMonitorSetting(s => s.MonitorIntervalSeconds = value));
+        _panel.VerticalChipStyleRequested += value => Safe("panel.verticalChip", () =>
+        {
+            _settings.VerticalChipStyle = value ? "badgeOnly" : "twoLine";
+            _settings.Save();
+            ApplyVerticalChipStyle();
+            _panel.SetVerticalChipStyle(value);
+        });
         _panel.HotkeyChangeRequested += (modifiers, key) => Safe("panel.hotkey", () => ChangeHotkey(modifiers, key));
         _panel.AppIconScaleRequested += value => Safe("panel.appIconSize", () => SetSceneIconSizes(value, null));
         _panel.SceneBadgeScaleRequested += value => Safe("panel.badgeSize", () => SetSceneIconSizes(null, value));

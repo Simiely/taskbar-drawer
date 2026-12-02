@@ -1,3 +1,4 @@
+using System.IO;
 using TaskbarDrawer.Core;
 using Xunit;
 
@@ -12,6 +13,17 @@ public class AppSettingsTests
         var settings = new AppSettings();
         Assert.Equal(0.90, settings.SceneAppIconSize);
         Assert.Equal(0.55, settings.SceneBadgeSize);
+    }
+
+    [Fact]
+    public void 默认在程序目录_没有环境变量覆盖时()
+    {
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TASKBAR_DRAWER_HOME"))) return;
+
+        Assert.True(AppSettings.IsPortable);
+        Assert.Equal(
+            AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar),
+            AppSettings.Folder.TrimEnd(Path.DirectorySeparatorChar));
     }
 
     [Fact]

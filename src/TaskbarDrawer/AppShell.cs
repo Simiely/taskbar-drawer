@@ -104,6 +104,7 @@ public sealed partial class AppShell : IDisposable
         _panel.SetAutoStart(autoStart);
         _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
             _settings.MonitorCompact, _settings.MonitorIntervalSeconds);
+        _panel.SetVerticalChipStyle(_settings.VerticalChipStyle == "badgeOnly");
         RefreshExclusionManager();
         _panel.SetSceneIconSizes(_settings.SceneAppIconSize, _settings.SceneBadgeSize);
 

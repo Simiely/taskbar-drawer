@@ -36,7 +36,9 @@ public sealed class MainPanelWindow : Window
     private readonly ToggleRow _monitorMemRow;
     private readonly ToggleRow _monitorCompactRow;
     private readonly NavRow _monitorIntervalRow;
+    private readonly NavRow _verticalChipRow;
     private int _monitorInterval = 1;
+    private bool _verticalBadgeOnly;
     private static readonly int[] MonitorIntervals = { 1, 2, 5 };
     private readonly TextBlock _stashHotkeyValue;
     private readonly TextBlock _stashEditLabel;
@@ -92,6 +94,8 @@ public sealed class MainPanelWindow : Window
             value => MonitorCompactRequested?.Invoke(value), "panel.monitorCompact");
         _monitorIntervalRow = new NavRow("刷新间隔", CycleMonitorInterval, "panel.monitorInterval");
         _monitorIntervalRow.SetSummary("1 秒");
+        _verticalChipRow = new NavRow("竖排胶囊", CycleVerticalChipStyle, "panel.verticalChip");
+        _verticalChipRow.SetSummary("两行");
 
         _stashHotkeyValue = Text("Ctrl+Alt+Shift+D", 11, FontWeights.SemiBold, Theme.TextPrimary);
         _status = Text("", 11, FontWeights.Normal, Theme.TextMuted);
@@ -137,6 +141,7 @@ public sealed class MainPanelWindow : Window
     public event Action<bool> MonitorMemoryRequested;
     public event Action<bool> MonitorCompactRequested;
     public event Action<int> MonitorIntervalRequested;
+    public event Action<bool> VerticalChipStyleRequested;
     public event Action<uint, uint> HotkeyChangeRequested;
 
     /// <summary>场景图标里程序原图标的大小（比例 0.55–1.0）。</summary>
@@ -650,6 +655,20 @@ public sealed class MainPanelWindow : Window
         return panel;
     }
 
+    private void CycleVerticalChipStyle()
+    {
+        _verticalBadgeOnly = !_verticalBadgeOnly;
+        _verticalChipRow.SetSummary(_verticalBadgeOnly ? "仅标识" : "两行");
+        VerticalChipStyleRequested?.Invoke(_verticalBadgeOnly);
+    }
+
+    /// <summary>外部同步竖排胶囊样式：只更新视觉，不回调。</summary>
+    public void SetVerticalChipStyle(bool badgeOnly)
+    {
+        _verticalBadgeOnly = badgeOnly;
+        _verticalChipRow.SetSummary(badgeOnly ? "仅标识" : "两行");
+    }
+
     private void CycleMonitorInterval()
     {
         int next = (Array.IndexOf(MonitorIntervals, _monitorInterval) + 1) % MonitorIntervals.Length;
@@ -687,6 +706,8 @@ public sealed class MainPanelWindow : Window
 
         Ui.Id(_appIconSlider, "panel.appIconScale");
         Ui.Id(_badgeSlider, "panel.badgeScale");
+        _verticalChipRow.Root.Margin = new Thickness(2, 8, 2, 0);
+        panel.Children.Add(_verticalChipRow.Root);
         return panel;
     }
 

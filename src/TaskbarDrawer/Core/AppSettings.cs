@@ -48,26 +48,155 @@ public sealed class AppSettings
     public int MonitorIntervalSeconds { get; set; } = 1;
     public bool MonitorCompact { get; set; }
 
-    private const int CurrentVersion = 7;
+    /// <summary>竖排任务栏胶囊样式：twoLine = 标识 + 名字两行；badgeOnly = 只显示标识。</summary>
+    public string VerticalChipStyle { get; set; } = "twoLine";
+
+    private const int CurrentVersion = 8;
 
     /// <summary>当前生效的排除列表：内置资源管理器永远在第一位。</summary>
     public IReadOnlyList<WindowExclusion> Exclusions()
         => WindowExclusion.Normalize(SingleWindowExclusions, ExcludeExplorerFromSingleWindow);
 
+    private static string _folder;
+    private static bool _isPortable;
+    private static bool _migrationChecked;
+
     /// <summary>
-    /// 数据目录，默认 <c>%LOCALAPPDATA%\TaskbarDrawer</c>。
-    /// 可用环境变量 <c>TASKBAR_DRAWER_HOME</c> 覆盖：自动化夹具靠它把配置与场景隔离到临时目录——
-    /// 否则跑一次就会把测试场景写进用户真实的 <c>saved-groups.json</c>。
-    /// （不能靠改 <c>LOCALAPPDATA</c> 实现：<see cref="Environment.GetFolderPath"/> 走 shell API，不认这个环境变量。）
+    /// 数据目录：默认<b>程序所在目录</b>（绿色版，settings / saved-groups / recovery 全在 exe 旁边）。
+    /// 可用环境变量 <c>TASKBAR_DRAWER_HOME</c> 覆盖：自动化夹具靠它把配置与场景隔离到临时目录。
+    /// 程序目录不可写（例如装在 Program Files）时才回退 <c>%LOCALAPPDATA%\TaskbarDrawer</c>，并记日志。
     /// </summary>
-    public static string Folder
+    public static string Folder => _folder ??= ResolveFolder();
+
+    /// <summary>true = 数据目录就在程序目录；false = 用了环境变量覆盖或回退目录。</summary>
+    public static bool IsPortable
     {
         get
         {
-            string custom = Environment.GetEnvironmentVariable("TASKBAR_DRAWER_HOME");
-            if (!string.IsNullOrWhiteSpace(custom)) return custom;
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskbarDrawer");
+            _ = Folder; // 先解析目录，否则在首次访问前读到的永远是默认值 false
+            return _isPortable;
+        }
+    }
+
+    private static string ResolveFolder()
+    {
+        string custom = Environment.GetEnvironmentVariable("TASKBAR_DRAWER_HOME");
+        if (!string.IsNullOrWhiteSpace(custom))
+        {
+            _isPortable = false;
+            return custom;
+        }
+
+        string baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        if (CanWrite(baseDir))
+        {
+            _isPortable = true;
+            return baseDir;
+        }
+
+        _isPortable = false;
+        string fallback = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskbarDrawer");
+        Diagnostics.Info("app", $"程序目录不可写，数据回退到 {fallback}");
+        return fallback;
+    }
+
+    private static bool CanWrite(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+            string probe = Path.Combine(dir, ".write-probe");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 1.18 起数据改放程序目录：首次运行时把旧 %LOCALAPPDATA%\TaskbarDrawer 的配置搬过来，
+    /// 全部复制成功后删除旧目录（用户已确认不保留备份）。任何一步失败都保留旧目录并记日志。
+    /// </summary>
+    private static void MigrateLegacy()
+    {
+        if (_migrationChecked) return;
+        _migrationChecked = true;
+        if (!IsPortable) return;
+
+        string legacy = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskbarDrawer");
+        if (!Directory.Exists(legacy)) return;
+        if (string.Equals(
+                Path.GetFullPath(legacy).TrimEnd(Path.DirectorySeparatorChar),
+                Path.GetFullPath(Folder).TrimEnd(Path.DirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase))
+            return;
+
+        string[] names = { "settings.json", "saved-groups.json", "recovery.json" };
+        bool ok = true;
+        var copied = new List<string>();
+        foreach (string name in names)
+        {
+            string source = Path.Combine(legacy, name);
+            if (!File.Exists(source)) continue;
+            string target = Path.Combine(Folder, name);
+            if (File.Exists(target))
+            {
+                copied.Add(name + "(保留现有)");
+                continue;
+            }
+            try
+            {
+                File.Copy(source, target);
+                copied.Add(name);
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                Diagnostics.Write("migrate " + name, ex);
+            }
+        }
+
+        // 旧日志一并搬走；同名跳过（当天的日志已经写在新位置了）。
+        try
+        {
+            string oldLogs = Path.Combine(legacy, "logs");
+            string newLogs = Path.Combine(Folder, "logs");
+            if (Directory.Exists(oldLogs))
+            {
+                Directory.CreateDirectory(newLogs);
+                foreach (string file in Directory.GetFiles(oldLogs))
+                {
+                    string target = Path.Combine(newLogs, Path.GetFileName(file));
+                    if (!File.Exists(target)) File.Copy(file, target);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ok = false;
+            Diagnostics.Write("migrate logs", ex);
+        }
+
+        if (!ok)
+        {
+            Diagnostics.Info("app", $"迁移未全部成功，保留旧目录 {legacy}");
+            return;
+        }
+
+        try
+        {
+            Directory.Delete(legacy, true);
+            Diagnostics.Info("app", $"已迁移到 {Folder} 并删除旧目录 {legacy}：{string.Join(", ", copied)}");
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Write("migrate cleanup", ex);
+            Diagnostics.Info("app", $"迁移完成，但旧目录删除失败：{legacy}");
         }
     }
 
@@ -91,6 +220,7 @@ public sealed class AppSettings
 
     public static AppSettings Load()
     {
+        MigrateLegacy();
         try
         {
             if (!File.Exists(FilePath)) return new AppSettings();
@@ -161,6 +291,9 @@ public sealed class AppSettings
             // 监控刷新间隔只允许 1–10 秒：手改成 0 会变成忙轮询。
             if (settings.MonitorIntervalSeconds < 1 || settings.MonitorIntervalSeconds > 10)
                 settings.MonitorIntervalSeconds = 1;
+
+            if (settings.VerticalChipStyle is not ("badgeOnly" or "twoLine"))
+                settings.VerticalChipStyle = "twoLine";
             return settings;
         }
         catch

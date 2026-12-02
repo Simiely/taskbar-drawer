@@ -33,6 +33,12 @@ public sealed class TaskbarChipWindow : Window
     private IntPtr _hwnd;
     private bool _expanded;
     private bool _hovering;
+    private bool _vertical;
+    private bool _badgeOnly;
+    private string _fullText = "";
+    private string _shortText;
+    private SceneBadge _badgeValue;
+    private double _badgeSize = 14;
 
     /// <summary>
     /// true = 场景胶囊（可点）；false = 只读统计条（鼠标穿透，不挡任务栏点击）。
@@ -161,16 +167,92 @@ public sealed class TaskbarChipWindow : Window
     /// <summary>设置场景标识、显示文字、悬浮提示与展开态配色。</summary>
     public void SetContent(SceneBadge badge, string text, string tooltip, bool expanded)
     {
-        _badge.Content = badge == null ? null : Ui.Badge(badge, 14);
-        _badge.Visibility = badge == null ? Visibility.Collapsed : Visibility.Visible;
-        _text.Text = text;
+        _badgeValue = badge;
+        _fullText = text ?? "";
         _tooltip.Content = tooltip;
         _tooltip.IsEnabled = !string.IsNullOrEmpty(tooltip);
+        ApplyLayout();
         if (_expanded != expanded)
         {
             _expanded = expanded;
             ApplyVisual();
         }
+    }
+
+    /// <summary>
+    /// 竖排任务栏的两种胶囊样式：
+    /// <paramref name="badgeOnly"/> = 只显示标识（名字只进 tooltip）；
+    /// 否则「标识在上、名字在下」两行。<paramref name="shortText"/> 是竖排用的短名字。
+    /// </summary>
+    public void SetLayout(bool vertical, bool badgeOnly, string shortText = null)
+    {
+        if (_vertical == vertical && _badgeOnly == badgeOnly && _shortText == shortText) return;
+        _vertical = vertical;
+        _badgeOnly = badgeOnly;
+        _shortText = shortText;
+        ApplyLayout();
+    }
+
+    private void ApplyLayout()
+    {
+        _badgeSize = _vertical ? (_badgeOnly ? 22 : 17) : 14;
+        _badge.Content = _badgeValue == null ? null : Ui.Badge(_badgeValue, _badgeSize);
+        _badge.Visibility = _badgeValue == null ? Visibility.Collapsed : Visibility.Visible;
+
+        if (_vertical)
+        {
+            _root.Padding = new Thickness(3, 2, 3, 2);
+            _text.FontSize = 10;
+            _text.Text = _shortText ?? _fullText;
+            _text.Visibility = _badgeOnly ? Visibility.Collapsed : Visibility.Visible;
+            _badge.Margin = new Thickness(0, 0, 0, _badgeOnly ? 0 : 1);
+            _badge.HorizontalAlignment = HorizontalAlignment.Center;
+
+            if (_root.Child is not StackPanel)
+            {
+                DetachChildren();
+                var stack = new StackPanel
+                {
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                stack.Children.Add(_badge);
+                stack.Children.Add(_text);
+                _root.Child = stack;
+            }
+        }
+        else
+        {
+            _root.Padding = new Thickness(8, 0, 8, 0);
+            _text.FontSize = TextFontSize;
+            _text.Text = _fullText;
+            _text.Visibility = Visibility.Visible;
+            _badge.Margin = new Thickness(0, 0, 5, 0);
+            _badge.HorizontalAlignment = HorizontalAlignment.Center;
+
+            if (_root.Child is not Grid)
+            {
+                DetachChildren();
+                var panel = new Grid
+                {
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(_badge, 0);
+                Grid.SetColumn(_text, 1);
+                panel.Children.Add(_badge);
+                panel.Children.Add(_text);
+                _root.Child = panel;
+            }
+        }
+    }
+
+    private void DetachChildren()
+    {
+        if (_badge.Parent is Panel badgeParent) badgeParent.Children.Remove(_badge);
+        if (_text.Parent is Panel textParent) textParent.Children.Remove(_text);
     }
 
     /// <summary>按物理像素摆放；首次显示时先设好 DIP 位置再 Show，避免在屏幕左上角闪一下。</summary>

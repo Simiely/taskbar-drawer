@@ -76,7 +76,12 @@ public sealed class TaskbarChipLayer : IDisposable
     // 文案每秒变，但宽度按「最宽模板」固定，文本变化只重设内容、不触发整轮重排。
     private TaskbarChipWindow _stats;
     private bool _statsVisible;
+    private string _statsVerticalText = "";
     private string _statsWidthText = "";
+    private string _statsTooltip = "";
+    private string _statsShownText = "";
+    private bool _statsShownVertical;
+    private bool _verticalBadgeOnly;
 
     // 上一次布局的输入：任务栏句柄 / 任务栏与托盘矩形、全屏状态。
     // 句柄也要比：Explorer 重启后任务栏是新窗口，矩形可能一模一样，但新任务栏一定压在最上面。
@@ -342,18 +347,21 @@ public sealed class TaskbarChipLayer : IDisposable
     public event Action ShowPanelRequested;
 
     /// <summary>
-    /// 更新系统监控条：visible=false 隐藏；widthText 是「最宽可能文案」，宽度按它固定，
-    /// 这样每秒刷新数字不会让整排胶囊左右跳。
+    /// 更新系统监控条：visible=false 隐藏；widthText 是横排「最宽可能文案」，宽度按它固定，
+    /// 这样每秒刷新数字不会让整排胶囊左右跳。verticalText 是竖排任务栏的多行文案（每项一行）。
     /// </summary>
-    public void SetStats(bool visible, string text, string widthText, string tooltip = null)
+    public void SetStats(bool visible, string text, string widthText, string tooltip = null, string verticalText = null)
     {
         if (_disposed) return;
 
-        bool textChanged = _statsText != text;
+        string vertical = verticalText ?? text ?? "";
+        bool textChanged = _statsText != text || _statsVerticalText != vertical;
         bool layoutChanged = visible != _statsVisible || widthText != _statsWidthText;
         _statsVisible = visible;
         _statsText = text ?? "";
+        _statsVerticalText = vertical;
         _statsWidthText = widthText ?? _statsText;
+        _statsTooltip = tooltip ?? "";
 
         if (visible && _stats == null)
         {
@@ -364,12 +372,21 @@ public sealed class TaskbarChipLayer : IDisposable
 
         if (_stats != null)
         {
-            _stats.SetContent(null, _statsText, tooltip, expanded: false);
+            _statsShownText = _statsShownVertical ? _statsVerticalText : _statsText;
+            _stats.SetContent(null, _statsShownText, _statsTooltip, expanded: false);
             if (!visible) _stats.HideChip();
         }
 
         if (layoutChanged) _dirty = true;
         else if (textChanged && visible) _stats?.Raise();
+    }
+
+    /// <summary>竖排胶囊样式：true = 只显示标识（名字进 tooltip），false = 标识 + 名字两行。</summary>
+    public void SetVerticalChipStyle(bool badgeOnly)
+    {
+        if (_verticalBadgeOnly == badgeOnly) return;
+        _verticalBadgeOnly = badgeOnly;
+        _dirty = true;
     }
 
     /// <summary>按最新的胶囊清单重排（数量、文案、tooltip 全量刷新）。</summary>
@@ -615,6 +632,22 @@ public sealed class TaskbarChipLayer : IDisposable
         if (_statsVisible && _stats != null)
         {
             _stats.SetTooltipPlacement(tipPlacement);
+
+            // 横排 / 竖排用两套文案：竖排每项一行，40 px 内宽也读得全。
+            string wanted = vertical ? _statsVerticalText : _statsText;
+            if (_statsShownVertical != vertical)
+            {
+                _statsShownVertical = vertical;
+                _stats.SetLayout(vertical, badgeOnly: false);
+                _statsShownText = wanted;
+                _stats.SetContent(null, wanted, _statsTooltip, expanded: false);
+            }
+            else if (wanted != _statsShownText)
+            {
+                _statsShownText = wanted;
+                _stats.SetContent(null, wanted, _statsTooltip, expanded: false);
+            }
+
             if (hideAll)
             {
                 _stats.HideChip();
@@ -625,8 +658,9 @@ public sealed class TaskbarChipLayer : IDisposable
                 int widthPx, heightPx, x, y;
                 if (vertical)
                 {
+                    int lines = Math.Max(1, wanted.Count(ch => ch == '\n') + 1);
                     widthPx = Math.Max(MinChipWidthPx, bar.Width - 8);
-                    heightPx = Math.Max(20, Math.Min(32, bar.Width - 24));
+                    heightPx = Math.Max(20, lines * 14 + 8);
                     x = bar.Left + (bar.Width - widthPx) / 2;
                     y = anchor.Top - gap - heightPx;
                     if (y >= bar.Top + 4)
@@ -675,9 +709,10 @@ public sealed class TaskbarChipLayer : IDisposable
             if (vertical)
             {
                 // 竖排任务栏：宽度吃满任务栏内宽，胶囊从托盘上方往上叠。
-                // 只留 4 px 边距，多出来的宽度给「标识 + 场景名」。
+                // 两种样式：两行（标识 + 3 字名字）/ 仅标识（名字只进 tooltip）。
+                slot.Window.SetLayout(vertical: true, _verticalBadgeOnly, Shorten(slot.Text, 3));
                 widthPx = Math.Max(MinChipWidthPx, bar.Width - 8);
-                heightPx = Math.Max(20, Math.Min(32, bar.Width - 24));
+                heightPx = _verticalBadgeOnly ? Math.Max(32, bar.Width - 12) : 42;
                 x = bar.Left + (bar.Width - widthPx) / 2;
                 y = anchor.Top - gap - heightPx;
                 if (y < bar.Top + 4)
@@ -695,6 +730,7 @@ public sealed class TaskbarChipLayer : IDisposable
             }
             else
             {
+                slot.Window.SetLayout(vertical: false, badgeOnly: false);
                 heightPx = Math.Max(20, bar.Height - 12);
                 widthPx = WidthFor(slot.Text, bar.Height, slot.Badge != null);
                 x = anchor.Left - gap - widthPx;
@@ -768,6 +804,10 @@ public sealed class TaskbarChipLayer : IDisposable
 
     private static bool Same(in NativeMethods.RECT a, in NativeMethods.RECT b)
         => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
+
+    /// <summary>竖排两行样式的名字只留 3 个字，完整名字在 tooltip 里。</summary>
+    private static string Shorten(string text, int max)
+        => string.IsNullOrEmpty(text) || text.Length <= max ? text : text[..max];
 
     /// <summary>
     /// 按实际文字宽度排胶囊：西文按 8 px/字、中文按 11–12 px/字，固定系数必截。
