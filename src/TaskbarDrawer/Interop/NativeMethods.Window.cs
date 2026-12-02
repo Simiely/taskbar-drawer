@@ -94,6 +94,17 @@ public static partial class NativeMethods
     public static IntPtr Owner(IntPtr hwnd) => hwnd == IntPtr.Zero ? IntPtr.Zero : GetWindow(hwnd, GW_OWNER);
 
     /// <summary>
+    /// 顶层判定：<c>GetAncestor(hwnd, GA_ROOT)</c> 返回自身才算顶层。
+    /// WS_CHILD 子窗口会返回宿主顶层——把它当场景成员会污染配对，
+    /// 且 SetWindowPos 对子窗口用父窗相对坐标，还原位置会整体偏移。
+    /// </summary>
+    public static bool IsTopLevel(IntPtr hwnd) => IsTopLevel(hwnd, h => GetAncestor(h, GA_ROOT));
+
+    /// <summary>纯规则版：注入 getRoot 便于单测。</summary>
+    public static bool IsTopLevel(IntPtr hwnd, Func<IntPtr, IntPtr> getRoot)
+        => hwnd != IntPtr.Zero && getRoot(hwnd) == hwnd;
+
+    /// <summary>
     /// 沿 owner 链找到最顶层的 owner（窗口簇的簇主）；没有 owner 时返回窗口自身。
     ///
     /// **不要用 <c>GetAncestor(hwnd, GA_ROOTOWNER)</c>**：文档说它会走「GetParent 返回的父 /

@@ -1,5 +1,15 @@
 # CHANGELOG.md · 版本历史
 
+## 1.16.2 — 2026-12-02
+
+修「场景展开后窗口跑到屏幕外」——根因是事件认回把子窗口当成场景成员。
+
+- **现场**：日志里成员标题会变成 `FolderView`、`Chrome Legacy Window`；展开时 `target` 与 `actual` 相差恰好一个父窗坐标（-2560 / -1756），窗口落到屏幕外
+- **根因**：`ExclusionReason` 只挡了「被拥有」的弹窗，没挡 `WS_CHILD` 子窗口。`SetWindowPos` 对子窗口按父窗客户区坐标解释，摆位整体偏移；子窗口销毁还会让成员假丢失、反复认回
+- **修法**：`ExclusionReason` 首部加顶层判断 `GetAncestor(hwnd, GA_ROOT) == hwnd`，枚举 / 认回 / 单窗口任何入口都不再放行子窗口；`NativeMethods` 增加 `IsTopLevel`（含纯规则重载）
+- 单测新增 3 条（顶层 / 子窗口 / 空句柄）；`dotnet build` 0 警告 0 错误、`dotnet test` **186/186**
+- 版本号 1.16.2
+
 ## 1.16.1 — 2026-11-25
 
 修「排除管理里看不到 / 加不进已打开的窗口」——用户实报。

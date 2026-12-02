@@ -99,6 +99,7 @@ public static class WindowEnumerator
     public static string ExclusionReason(IntPtr hwnd, bool checkTitle = true)
     {
         if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd)) return "无效句柄";
+        if (!NativeMethods.IsTopLevel(hwnd)) return "子窗口（非顶层）";
         if (!NativeMethods.IsWindowVisible(hwnd)) return "不可见";
         if (NativeMethods.IsHungAppWindow(hwnd)) return "挂起";
         if (NativeMethods.IsCloaked(hwnd, out _)) return "已 cloaked（其它虚拟桌面 / 后台）";
