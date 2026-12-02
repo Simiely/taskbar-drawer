@@ -10,7 +10,7 @@ tier: normal
 topics: [governance]
 source_type: doc
 source: README.md
-last_reviewed: 2026-11-19
+last_reviewed: 2026-12-02
 related: []
 ---
 # 文档索引
@@ -21,7 +21,7 @@ related: []
 - [AGENTS](../AGENTS.md) — 项目规则：技术栈、关键坑、约定、入口规则、常用命令
 - [DEVELOPMENT](../DEVELOPMENT.md) — 开发视角：项目概览、架构总览、问题索引
 - [架构说明](架构.md) — 分层、组合根、场景服务、单窗口模式与关键数据流
-- [问题记录（索引）](_generated/pitfalls.md) — 14 个已解决问题的 TL;DR / 根因 / 方案
+- [问题记录（索引）](_generated/pitfalls.md) — 15 个已解决问题的 TL;DR / 根因 / 方案
 - [交接](handoff.md) — 接手入口：当前状态、优化待办、未落地方案、发布与验收
 - [CHANGELOG](../CHANGELOG.md) — 版本历史
 

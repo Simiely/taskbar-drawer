@@ -12,11 +12,14 @@ public sealed class SceneService
 {
     private readonly WorkspaceService _workspace;
     private readonly StashAllService _stash;
+    private readonly Func<List<WindowCandidate>> _enumerateVisible;
 
-    public SceneService(WorkspaceService workspace, StashAllService stash)
+    public SceneService(WorkspaceService workspace, StashAllService stash,
+        Func<List<WindowCandidate>> enumerateVisible = null)
     {
         _workspace = workspace;
         _stash = stash;
+        _enumerateVisible = enumerateVisible ?? (() => WindowEnumerator.Enumerate(includeMinimized: false));
     }
 
     /// <summary>
@@ -55,6 +58,7 @@ public sealed class SceneService
     public bool TryReattach(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero || _stash.GroupIdOf(hwnd) != 0) return false;
+        if (WindowEnumerator.ExclusionReason(hwnd) != null) return false;
 
         // 先对账一次：旧句柄可能刚销毁、事件还没合并，留着它会把「缺了谁」算错。
         _stash.Prune();
@@ -89,7 +93,7 @@ public sealed class SceneService
         if (missing.Count == 0) return 0;
 
         int adopted = 0;
-        foreach (var window in WindowEnumerator.Enumerate(includeMinimized: false))
+        foreach (var window in _enumerateVisible())
         {
             if (_stash.GroupIdOf(window.Handle) != 0) continue;
             if (AdoptInto(summary, missing, window.Handle) < 0) continue;
@@ -106,18 +110,27 @@ public sealed class SceneService
     /// </summary>
     public int ReclaimVisibleScenes()
     {
-        _stash.Prune();
-        int adopted = 0;
+        var scenes = new List<(SavedGroup Saved, string Screen)>();
         foreach (var summary in _workspace.Summaries())
         {
             var saved = _workspace.Find(summary.Id);
             if (saved == null || saved.Windows.Count == 0) continue;
             // 已经有运行时组就交给 TryReattach / ReclaimVisible；这里只补重启后组为空的场景。
             if (_stash.GroupIdOfSaved(saved.Id) != 0) continue;
+            scenes.Add((saved, _workspace.MonitorOfSaved(saved)));
+        }
+        return ReclaimVisibleScenes(scenes);
+    }
 
+    /// <summary>启动认领的可测试入口：不依赖 WorkspaceService，传入快照与归属屏即可。</summary>
+    internal int ReclaimVisibleScenes(IReadOnlyList<(SavedGroup Saved, string Screen)> scenes)
+    {
+        _stash.Prune();
+        int adopted = 0;
+        foreach (var (saved, screen) in scenes)
+        {
             var missing = saved.Windows.ToList();
-            string screen = _workspace.MonitorOfSaved(saved);
-            foreach (var window in WindowEnumerator.Enumerate(includeMinimized: false))
+            foreach (var window in _enumerateVisible())
             {
                 if (_stash.GroupIdOf(window.Handle) != 0) continue;
                 int index = MatchMissing(missing, window.Handle);
@@ -173,8 +186,6 @@ public sealed class SceneService
     /// <summary>把窗口和快照里缺的成员做匹配；命中返回下标，-1 表示不属于这个场景。</summary>
     private int MatchMissing(List<SavedWindow> missing, IntPtr hwnd)
     {
-        if (WindowEnumerator.ExclusionReason(hwnd) != null) return -1;
-
         var snapshot = _stash.CaptureSnapshot(hwnd);
         if (snapshot == null || string.IsNullOrWhiteSpace(snapshot.ProcessPath)) return -1;
 

@@ -48,6 +48,7 @@ related: []
 | [问题：浏览器切过标签页，场景重开时两个窗口互相换位（1.11.0）](../问题记录/1-11-0-identity.md) | high | 同程序两个窗口切换标签页后收起并重开，两个窗口回到对方的位置，甚至重复启动。 | `docs.architecture` | resolved |
 | [问题：移除的窗口又被关场景写回快照（1.13.7）](../问题记录/1-13-7-remove-window.md) | high | 从场景详情移除窗口后，关闭场景再打开，被移除的窗口又出现在场景里。 | `docs.architecture` | resolved |
 | [问题：场景里的程序关掉再打开，运行中的场景认不回来（1.14.0）](../问题记录/1-14-0-reattach.md) | high | 场景展开时关掉其中一个程序，重新打开后新窗口不跟场景收起 / 展开，胶囊计数也不含它。 | `docs.architecture` | resolved |
+| [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | high | 重启 TaskbarDrawer 后，场景窗口仍然开着，但切换场景内窗口时其它成员被最小化；胶囊也误显示为已收起。 | `docs.architecture` | resolved |
 | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | high | 点任务栏 / 切窗口后胶囊短暂看得见点不到，点击被任务栏吃掉。 | `docs.architecture` | resolved |
 | [问题：单窗口模式打开场景后，其它窗口不最小化、场景还在 z 序最下面（1.8.1）](../问题记录/1-8-1-scene-open.md) | high | 单窗口模式点胶囊打开场景，其它窗口不动，场景窗口停在 z 序最下面。 | `docs.architecture` | resolved |
 | [问题：浏览器插件弹窗 / 软件对话框被当成窗口收进场景（1.9.0）](../问题记录/1-9-0-window-cluster.md) | high | 浏览器扩展弹窗 / 软件对话框被当成场景成员，关闭场景时主窗口一起被关。 | `docs.architecture` | resolved |
@@ -75,6 +76,7 @@ related: []
 | `docs.problems.1-13-7-remove-window` | [问题：移除的窗口又被关场景写回快照（1.13.7）](../问题记录/1-13-7-remove-window.md) | explanation | pitfall | resolved |
 | `docs.problems.1-14-0-reattach` | [问题：场景里的程序关掉再打开，运行中的场景认不回来（1.14.0）](../问题记录/1-14-0-reattach.md) | explanation | pitfall | resolved |
 | `docs.problems.1-2-1-group-chip` | [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md) | explanation | pitfall | resolved |
+| `docs.problems.1-20-3-scene-reclaim` | [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-0-chip-not-clickable` | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-1-chip-zorder` | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | explanation | pitfall | resolved |
 | `docs.problems.1-8-1-scene-open` | [问题：单窗口模式打开场景后，其它窗口不最小化、场景还在 z 序最下面（1.8.1）](../问题记录/1-8-1-scene-open.md) | explanation | pitfall | resolved |

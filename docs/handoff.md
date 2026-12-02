@@ -10,7 +10,7 @@ tier: normal
 topics: [development]
 source_type: doc
 source: DEVELOPMENT.md
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-02
 related: []
 ---
 # 交接：进度、待办与发布路径
@@ -19,7 +19,8 @@ related: []
 
 ## 当前状态
 
-- 版本 **1.16.1**（已入库：main + tag `v1.16.1`；Release `v1.16.1` 已发布，资产 `TaskbarDrawer-1.16.1-win-x64.zip` 可直接下载）
+- 版本 **1.20.3**（main 已推送，代码 `0f88f5f`；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag / GitHub Release 仍停在 `v1.16.1`**，1.17–1.20.3 尚未打 tag）
+- 1.17–1.20.3：系统监控（CPU / 内存 / 网速）、竖排任务栏两行适配、单网卡统计 + 面板网卡菜单实时上下行、CPU / 内存 ≥ 80% 红色、托盘图标固定、场景重启认领；单测 **223/223**
 - 1.16.1：修「排除管理里看不到 / 加不进已打开的窗口」——打开即展开候选列表（`ExpandPicker`），展开时按内容撑高窗口（上限为所在屏工作区）并滚到列表开头；与场景详情互斥、首次打开后 `Activate`。新增 `[exclusions]` 日志：刷新记录规则数 / 候选数，添加请求记入参、跳过 / 失败 / 落盘各一行。**复测先看日志里的 `候选=N`**：N=0 才说明枚举有问题，否则是界面可见性
 - 1.16.0：新增「排除管理」——主面板「排除管理」在右侧展开独立小窗（`UI/ExclusionWindow`），列表内置资源管理器（默认勾选、可关不可删）+ 用户添加的应用；「添加已打开的窗口」按应用聚合，规则按 exe 全路径记录（读不到时退回进程名），重开窗口仍生效。设置升 v6（`SingleWindowExclusions` 列表，旧 `ExcludeExplorerFromSingleWindow` 自动迁移并继续写回）；单窗口模式改用 `WindowExclusion.MatchesAny` + `ShouldSkipExcludedWindow`，属于场景的窗口不受排除影响
 - 1.15.5：修飞书「打开聊天里的图片 / 视频，飞书主窗口被最小化」——媒体中心 pid 的父进程就是飞书主进程，单窗口模式把主窗口当「别的窗口」最小化；现在最小化候选前会取前台进程的父 / 祖父 pid（遇到 shell 截断），宿主窗口直接保留，日志新增 `宿主=N`
@@ -100,12 +101,12 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 ## 验收清单
 
 - `dotnet build src/TaskbarDrawer/TaskbarDrawer.csproj -c Release`：0 警告 0 错误
-- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **183 项全过**
+- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **223 项全过**
 - `python tools/repo-kit/check_repo.py --root .`、`generate.py --check`、`pwsh tools/update-repo-kit.ps1 -Check`：全绿
 - 胶囊 z 序（1.7.1）：实机点几次任务栏 / 点任务栏按钮切几次窗口，看 `logs\app-*.log` 的 `[chip] 被任务栏压住 N 枚 → 已复位 来源=… 耗时=…ms`——`来源=前台切换` 且耗时几十毫秒为正常；出现 `(非事件触发)` 说明有一路事件没覆盖到，需要补触发源
 - UI 用 UI Automation 找元素 + 真实鼠标点击验证；不要用模拟全局热键，会误触发收纳
-- 配置检查：`settings.json` 的 `Version` 应为 6，尺寸 0.90 / 0.55，`SceneBadgeColors` 第 8 项 `#000000`，`SingleWindowExclusions` 第一项是内置 `资源管理器`（默认 `Enabled=true`），`ExcludeExplorerFromSingleWindow` 与它同步
-- 发布产物：`dist\TaskbarDrawer-1.16.0-win-x64.zip`，约 260 KB（框架依赖；需 .NET 8 Desktop Runtime）
+- 配置检查：`settings.json` 的 `Version` 应为 9，尺寸 0.90 / 0.55，`SceneBadgeColors` 第 8 项 `#000000`，`SingleWindowExclusions` 第一项是内置 `资源管理器`（默认 `Enabled=true`），`ExcludeExplorerFromSingleWindow` 与它同步
+- 发布产物：`dist\TaskbarDrawer-1.20.3-win-x64.zip`，约 286 KB（框架依赖；需 .NET 8 Desktop Runtime）
 
 ## 文档职责
 
