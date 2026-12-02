@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-02 · `5295499`（1.17.0：系统监控）　← 前序：4d8c52c
+> 📌 **文档基线**：2026-12-02 · `401db98`（1.17.0：系统监控）　← 前序：5295499
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。
