@@ -85,7 +85,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 - 第 1 轮已完成：[能力清单](walkthrough/capabilities.md) → [素材 + 矩阵](walkthrough/scenarios.md) → [报告](walkthrough/report-1.md)，修掉 11 个问题
 - **1.15.5 实机复测**：飞书场景展开 / 不展开两种状态下打开聊天里的图片、视频，飞书主窗口都不应被最小化；日志出现 `保留宿主 0x…(pid=19236)` 即命中
 - 第 2 轮已完成：[报告](walkthrough/report-2.md)——能力清单补到 C-28、场景矩阵补到 S-24，复核 1.20.1 / 1.20.3 两处修复；**是能力补齐 + 修复回归，不是全量重走**
-- **第 2 轮遗留抽检**：① 多屏 + 竖排 + 高 DPI 组合；② 排除管理「添加已打开窗口 / 关闭资源管理器开关」全链；③ 网卡长时断开 / 重连；④ report-1 里仍靠代码审查的自启 / 热键 / 提权项。收敛判据见方法 C1（🔴 清零 + 两轮递减 + 回归全绿）
+- **第 2 轮遗留抽检**（1.22.1 实机）：① 多屏 + 竖排已过——竖排胶囊锚点日志正常（`chip anchor ... vertical=True`），面板拖到副屏后关闭再打开回到副屏原位置（`settings.json` `PanelLeft=-1473`）；**高 DPI 未覆盖**（两台均 100%，暂不阻塞发布，后续改缩放再补）；② 排除管理「添加已打开窗口 / 关闭资源管理器开关」全链；③ 网卡长时断开 / 重连；④ 自启 / 热键 / 提权 仍待走查。收敛判据见方法 C1（🔴 清零 + 两轮递减 + 回归全绿）
 
 ## 已落地：任务栏残留圆点（1.6.7 起）
 
@@ -107,7 +107,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 
 - `dotnet build src/TaskbarDrawer/TaskbarDrawer.csproj -c Release`：0 警告 0 错误
 - `dotnet build attachments/TaskbarDrop/TaskbarDrop.csproj -c Release`：0 警告 0 错误
-- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **247 项全过**
+- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **285 项全过**
 - `python tools/repo-kit/check_repo.py --root .`、`generate.py --check`、`pwsh tools/update-repo-kit.ps1 -Check`：全绿
 - 胶囊 z 序（1.7.1）：实机点几次任务栏 / 点任务栏按钮切几次窗口，看 `logs\app-*.log` 的 `[chip] 被任务栏压住 N 枚 → 已复位 来源=… 耗时=…ms`——`来源=前台切换` 且耗时几十毫秒为正常；出现 `(非事件触发)` 说明有一路事件没覆盖到，需要补触发源
 - UI 用 UI Automation 找元素 + 真实鼠标点击验证；不要用模拟全局热键，会误触发收纳
