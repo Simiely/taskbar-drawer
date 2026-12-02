@@ -27,6 +27,59 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void 迁移_复制配置与日志后删除旧目录()
+    {
+        string root = TempDir();
+        string legacy = Path.Combine(root, "legacy");
+        string target = Path.Combine(root, "target");
+        Directory.CreateDirectory(Path.Combine(legacy, "logs"));
+        File.WriteAllText(Path.Combine(legacy, "settings.json"), "{\"Version\":7}");
+        File.WriteAllText(Path.Combine(legacy, "saved-groups.json"), "[]");
+        File.WriteAllText(Path.Combine(legacy, "logs", "app-20261201.log"), "old");
+        try
+        {
+            Assert.True(AppSettings.MigrateFrom(legacy, target, out string detail));
+
+            Assert.Equal("{\"Version\":7}", File.ReadAllText(Path.Combine(target, "settings.json")));
+            Assert.True(File.Exists(Path.Combine(target, "saved-groups.json")));
+            Assert.True(File.Exists(Path.Combine(target, "logs", "app-20261201.log")));
+            Assert.Contains("settings.json", detail);
+            Assert.False(Directory.Exists(legacy));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void 迁移_不覆盖目标已有配置()
+    {
+        string root = TempDir();
+        string legacy = Path.Combine(root, "legacy");
+        string target = Path.Combine(root, "target");
+        Directory.CreateDirectory(legacy);
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(legacy, "settings.json"), "旧配置");
+        File.WriteAllText(Path.Combine(target, "settings.json"), "现有配置");
+        try
+        {
+            Assert.True(AppSettings.MigrateFrom(legacy, target, out string detail));
+
+            Assert.Equal("现有配置", File.ReadAllText(Path.Combine(target, "settings.json")));
+            Assert.Contains("保留现有", detail);
+            Assert.False(Directory.Exists(legacy));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    private static string TempDir()
+        => Path.Combine(Path.GetTempPath(), "taskbar-drawer-tests-" + Guid.NewGuid().ToString("N"));
+
+    [Fact]
     public void BadgePalette_没有自定义时就是默认八色()
     {
         var palette = new AppSettings().BadgePalette();

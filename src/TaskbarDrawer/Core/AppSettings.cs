@@ -136,22 +136,50 @@ public sealed class AppSettings
                 StringComparison.OrdinalIgnoreCase))
             return;
 
+        if (!MigrateFrom(legacy, Folder, out string detail))
+        {
+            Diagnostics.Info("app", $"迁移未全部成功，保留旧目录 {legacy}");
+            return;
+        }
+
+        Diagnostics.Info("app", Directory.Exists(legacy)
+            ? $"迁移完成，但旧目录删除失败：{legacy}"
+            : $"已迁移到 {Folder} 并删除旧目录 {legacy}：{detail}");
+    }
+
+    /// <summary>
+    /// 把旧目录的 settings / saved-groups / recovery / logs 复制到目标目录：
+    /// 目标已有同名文件时保留现有、只补缺失项；全部复制成功后删除旧目录。
+    /// 返回 false 表示有文件没复制成功（旧目录必须保留）；detail 是复制清单，供日志记录。
+    /// </summary>
+    internal static bool MigrateFrom(string legacy, string target, out string detail)
+    {
         string[] names = { "settings.json", "saved-groups.json", "recovery.json" };
         bool ok = true;
         var copied = new List<string>();
+        try
+        {
+            Directory.CreateDirectory(target);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Write("migrate target", ex);
+            detail = "";
+            return false;
+        }
         foreach (string name in names)
         {
             string source = Path.Combine(legacy, name);
             if (!File.Exists(source)) continue;
-            string target = Path.Combine(Folder, name);
-            if (File.Exists(target))
+            string file = Path.Combine(target, name);
+            if (File.Exists(file))
             {
                 copied.Add(name + "(保留现有)");
                 continue;
             }
             try
             {
-                File.Copy(source, target);
+                File.Copy(source, file);
                 copied.Add(name);
             }
             catch (Exception ex)
@@ -165,14 +193,14 @@ public sealed class AppSettings
         try
         {
             string oldLogs = Path.Combine(legacy, "logs");
-            string newLogs = Path.Combine(Folder, "logs");
+            string newLogs = Path.Combine(target, "logs");
             if (Directory.Exists(oldLogs))
             {
                 Directory.CreateDirectory(newLogs);
                 foreach (string file in Directory.GetFiles(oldLogs))
                 {
-                    string target = Path.Combine(newLogs, Path.GetFileName(file));
-                    if (!File.Exists(target)) File.Copy(file, target);
+                    string log = Path.Combine(newLogs, Path.GetFileName(file));
+                    if (!File.Exists(log)) File.Copy(file, log);
                 }
             }
         }
@@ -182,22 +210,18 @@ public sealed class AppSettings
             Diagnostics.Write("migrate logs", ex);
         }
 
-        if (!ok)
-        {
-            Diagnostics.Info("app", $"迁移未全部成功，保留旧目录 {legacy}");
-            return;
-        }
+        detail = string.Join(", ", copied);
+        if (!ok) return false;
 
         try
         {
             Directory.Delete(legacy, true);
-            Diagnostics.Info("app", $"已迁移到 {Folder} 并删除旧目录 {legacy}：{string.Join(", ", copied)}");
         }
         catch (Exception ex)
         {
             Diagnostics.Write("migrate cleanup", ex);
-            Diagnostics.Info("app", $"迁移完成，但旧目录删除失败：{legacy}");
         }
+        return true;
     }
 
     public static string FilePath => Path.Combine(Folder, "settings.json");

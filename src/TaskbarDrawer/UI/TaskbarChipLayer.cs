@@ -658,9 +658,8 @@ public sealed class TaskbarChipLayer : IDisposable
                 int widthPx, heightPx, x, y;
                 if (vertical)
                 {
-                    int lines = Math.Max(1, wanted.Count(ch => ch == '\n') + 1);
                     widthPx = Math.Max(MinChipWidthPx, bar.Width - 8);
-                    heightPx = Math.Max(20, lines * 14 + 8);
+                    heightPx = VerticalStatsHeight(wanted);
                     x = bar.Left + (bar.Width - widthPx) / 2;
                     y = anchor.Top - gap - heightPx;
                     if (y >= bar.Top + 4)
@@ -712,7 +711,7 @@ public sealed class TaskbarChipLayer : IDisposable
                 // 两种样式：两行（标识 + 3 字名字）/ 仅标识（名字只进 tooltip）。
                 slot.Window.SetLayout(vertical: true, _verticalBadgeOnly, Shorten(slot.Text, 3));
                 widthPx = Math.Max(MinChipWidthPx, bar.Width - 8);
-                heightPx = _verticalBadgeOnly ? Math.Max(32, bar.Width - 12) : 42;
+                heightPx = VerticalChipHeight(_verticalBadgeOnly, bar.Width);
                 x = bar.Left + (bar.Width - widthPx) / 2;
                 y = anchor.Top - gap - heightPx;
                 if (y < bar.Top + 4)
@@ -808,6 +807,17 @@ public sealed class TaskbarChipLayer : IDisposable
     /// <summary>竖排两行样式的名字只留 3 个字，完整名字在 tooltip 里。</summary>
     private static string Shorten(string text, int max)
         => string.IsNullOrEmpty(text) || text.Length <= max ? text : text[..max];
+
+    /// <summary>竖排监控条高度：每项一行（字号 10，行距 14），上下各留 4 px。</summary>
+    internal static int VerticalStatsHeight(string text)
+    {
+        int lines = Math.Max(1, (text ?? "").Count(ch => ch == '\n') + 1);
+        return Math.Max(20, lines * 14 + 8);
+    }
+
+    /// <summary>竖排场景胶囊高度：两行固定 42；仅标识时按任务栏宽度做正方形（32 起）。</summary>
+    internal static int VerticalChipHeight(bool badgeOnly, int barWidthPx)
+        => badgeOnly ? Math.Max(32, barWidthPx - 12) : 42;
 
     /// <summary>
     /// 按实际文字宽度排胶囊：西文按 8 px/字、中文按 11–12 px/字，固定系数必截。
