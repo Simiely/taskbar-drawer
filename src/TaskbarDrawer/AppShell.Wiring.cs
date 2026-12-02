@@ -93,7 +93,7 @@ public sealed partial class AppShell
         // 场景成员的程序关掉又重开：先认回场景再判定，避免「刚打开的程序把整个场景收走」。
         _single.ClaimForeground = hwnd => _scenes.TryReattach(hwnd);
         // 切到别的场景 / 别的窗口时，本屏的其它场景整组收回（场景是整体，成员拖到哪都一起收）。
-        _single.CollapseGroup = groupId => _stash.StashGroup(groupId);
+        _single.CollapseGroup = groupId => _stash.StashGroup(groupId, source: "single");
         _single.Applied += count => Safe("single.applied", () =>
         {
             if (count > 0) _tray?.SetStatus($"单窗口模式：已收起 {count} 个窗口");
@@ -145,7 +145,7 @@ public sealed partial class AppShell
         _tray.ToggleSingleWindowRequested += () => Safe("tray.toggleSingle", () => SetSingleWindowMode(!_single.Enabled));
         _tray.StashRequested += () => Safe("tray.stash", () => NewScene());
         _tray.ExpandLatestRequested += () => Safe("tray.expandLatest", () => ExpandLatest());
-        _tray.SceneRequested += id => Safe("tray.scene", () => ToggleScene(id));
+        _tray.SceneRequested += id => Safe("tray.scene", () => ToggleScene(id, "tray"));
         _tray.ExpandAllRequested += () => Safe("tray.expandAll", () => ExpandAll());
         _tray.SingleWindowRequested += value => Safe("tray.singleWindow", () => SetSingleWindowMode(value));
         _tray.AutoStartRequested += value => Safe("tray.autoStart", () => SetAutoStart(value));
@@ -178,7 +178,7 @@ public sealed partial class AppShell
             _settings.Save();
         });
         _panel.StashRequested += () => Safe("panel.stash", () => NewScene());
-        _panel.SceneToggleRequested += id => Safe("panel.scene", () => ToggleScene(id));
+        _panel.SceneToggleRequested += id => Safe("panel.scene", () => ToggleScene(id, "panel"));
         _panel.SceneCloseRequested += id => Safe("panel.closeScene", () => CloseRunningScene(id));
         _panel.SavedToggleRequested += id => Safe("panel.savedToggle", () => RestoreScene(id));
         _panel.SavedEditRequested += id => Safe("panel.savedEdit", () => OpenSceneEditor(id));

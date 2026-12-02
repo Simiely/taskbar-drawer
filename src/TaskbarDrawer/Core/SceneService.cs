@@ -37,12 +37,12 @@ public sealed class SceneService
     }
 
     /// <summary>展开仍保留的运行时组（场景没有被关闭）。</summary>
-    public int Restore(int groupId)
+    public int Restore(int groupId, string source = "panel")
     {
         // 先认回「关掉又重开」的程序，再展开：它们不在运行时组里，但快照里还留着位置。
         // 这样用户重新打开程序、再点胶囊时，新窗口也能一起回到场景，而不是留在外面。
         int reclaimed = ReclaimVisible(groupId);
-        return reclaimed + _stash.ExpandGroup(groupId);
+        return reclaimed + _stash.ExpandGroup(groupId, source);
     }
 
     /// <summary>
@@ -161,7 +161,8 @@ public sealed class SceneService
         => _workspace.Restore(group, managed, adopt, adoptLater, onComplete);
 
     /// <summary>收起场景（快照与运行时组都保留）；monitorDevice 非空时只收这块屏幕上的成员。</summary>
-    public int Stash(int groupId, string monitorDevice = null) => _stash.StashGroup(groupId, monitorDevice);
+    public int Stash(int groupId, string monitorDevice = null, string source = "panel")
+        => _stash.StashGroup(groupId, monitorDevice, source);
 
     /// <summary>
     /// 解除场景。keepSnapshot = true：关闭窗口、快照保留（之后还能按原位打开）；

@@ -76,6 +76,10 @@ public sealed class StashAllService
     /// <summary>下一次 ExpandNewest 从比它更旧的组开始选，实现多组轮转；按显示器各自独立。</summary>
     private readonly Dictionary<string, int> _rotateFrom = new(StringComparer.Ordinal);
 
+    /// <summary>刚展开的组：单窗口模式紧接着自动收起时先压 800ms，避免「展开→收起→展开」抖动。</summary>
+    private int _recentExpandGroupId;
+    private DateTime _recentExpandAt;
+
     /// <summary>仍被跟踪的窗口总数（含已展开的组）。</summary>
     public int Count => _stash.Count;
 
@@ -387,7 +391,7 @@ public sealed class StashAllService
     }
 
     /// <summary>展开某一组（组继续保留，随时可再收起）。</summary>
-    public int ExpandGroup(int groupId)
+    public int ExpandGroup(int groupId, string source = "panel")
     {
         var group = _groups.FirstOrDefault(g => g.Id == groupId);
         if (group == null) return 0;
@@ -411,8 +415,13 @@ public sealed class StashAllService
             if (focus != IntPtr.Zero) _gateway.Activate(focus);
         }
 
-        if (shown > 0) Changed?.Invoke();
-        Diagnostics.Info("scene", $"展开 group={groupId}「{group.Name}」 个数={shown}");
+        if (shown > 0)
+        {
+            _recentExpandGroupId = groupId;
+            _recentExpandAt = DateTime.UtcNow;
+            Changed?.Invoke();
+        }
+        Diagnostics.Info("scene", $"展开 group={groupId}「{group.Name}」 个数={shown} source={source}");
         return shown;
     }
 
@@ -428,10 +437,19 @@ public sealed class StashAllService
     /// monitorDevice 非空时只收这块屏幕上的成员：跨屏场景（旧快照还原 / 用户把窗口拖到副屏）
     /// 不会因为一块屏上的操作整组消失。null = 整组收起（点胶囊这种明确的整场景操作）。
     /// </summary>
-    public int StashGroup(int groupId, string monitorDevice = null)
+    public int StashGroup(int groupId, string monitorDevice = null, string source = "panel")
     {
         var group = _groups.FirstOrDefault(g => g.Id == groupId);
         if (group == null) return 0;
+
+        // 单窗口模式在用户刚展开的 800ms 内不要立刻收回去：实测会出现 1 秒内
+        // 「展开→收起→展开」的连环，窗口来回闪。用户手动操作不拦。
+        if (source == "single" && groupId == _recentExpandGroupId &&
+            (DateTime.UtcNow - _recentExpandAt).TotalMilliseconds < 800)
+        {
+            Diagnostics.Info("scene", $"跳过 single 收起 group={groupId}「{group.Name}」：刚展开 <800ms");
+            return 0;
+        }
 
         int hidden = 0;
         foreach (var item in _stash.Items.Where(i => i.GroupId == groupId && !i.Hidden).ToArray())
@@ -446,7 +464,7 @@ public sealed class StashAllService
         if (hidden > 0 || !string.IsNullOrEmpty(monitorDevice))
         {
             Diagnostics.Info("scene",
-                $"收起 group={groupId}「{group.Name}」 screen={monitorDevice ?? "(整组)"} 个数={hidden}");
+                $"收起 group={groupId}「{group.Name}」 screen={monitorDevice ?? "(整组)"} 个数={hidden} source={source}");
         }
         return hidden;
     }

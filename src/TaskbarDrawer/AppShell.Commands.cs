@@ -14,6 +14,16 @@ namespace TaskbarDrawer;
 /// </summary>
 public sealed partial class AppShell
 {
+    /// <summary>当前规则是由谁触发的：胶囊还是热键。只用于日志来源，不影响行为。</summary>
+    private RuleTriggerKind? _ruleTrigger;
+
+    private string CurrentRuleSource() => _ruleTrigger switch
+    {
+        RuleTriggerKind.SceneChip => "chip",
+        RuleTriggerKind.Hotkey => "hotkey",
+        _ => "rule"
+    };
+
     /// <summary>统一的用户反馈：底部浮窗弹一条，随后自动消失；托盘提示同步更新。</summary>
     /// <param name="monitorDevice">提示出现在哪块屏幕；null = 鼠标所在屏幕。</param>
     private void Feedback(string message, string monitorDevice = null)
@@ -89,14 +99,14 @@ public sealed partial class AppShell
     /// 只收「归属屏 == 这块屏」的场景：另一块屏的场景不受影响。
     /// 场景是整体——收起时连被拖到别的屏幕的成员一起收。
     /// </summary>
-    private int StashExpandedGroups(string monitorDevice, int keepGroupId = 0)
+    private int StashExpandedGroups(string monitorDevice, int keepGroupId = 0, string source = "panel")
     {
         int hidden = 0;
         foreach (var group in _stash.Groups()
                      .Where(g => g.Expanded && g.Id != keepGroupId)
                      .Where(g => DisplayRules.BelongsTo(monitorDevice, _stash.MonitorOfGroup(g.Id)))
                      .ToArray())
-            hidden += _stash.StashGroup(group.Id);
+            hidden += _stash.StashGroup(group.Id, source: source);
         return hidden;
     }
 
@@ -151,10 +161,11 @@ public sealed partial class AppShell
     }
 
     /// <summary>点胶囊 / 面板场景行：已收起 → Restore，已展开 → Stash（场景始终保留）。</summary>
-    private void ToggleScene(int groupId)
+    private void ToggleScene(int groupId, string source = null)
     {
         if (_disposed) return;
         _single.SuspendTemporarily();
+        source ??= CurrentRuleSource();
         string label = SceneLabel(groupId);
         // 提示跟着场景走：在任务栏胶囊上操作副屏场景时，提示出现在副屏而不是主屏。
         string monitor = _stash.MonitorOfGroup(groupId);
@@ -168,14 +179,14 @@ public sealed partial class AppShell
 
         if (summary.Expanded)
         {
-            int count = _scenes.Stash(groupId);
+            int count = _scenes.Stash(groupId, source: source);
             Feedback(count > 0
                 ? $"已收起「{label}」· {count} 个窗口"
                 : $"「{label}」已经不存在", monitor);
         }
         else
         {
-            int count = _scenes.Restore(groupId);
+            int count = _scenes.Restore(groupId, source);
             if (count == 0)
             {
                 Feedback($"「{label}」已经不存在", monitor);
@@ -206,7 +217,7 @@ public sealed partial class AppShell
         string screen = _stash.MonitorOfGroup(keepGroupId);
         if (screen == null) return 0;
 
-        return StashExpandedGroups(screen, keepGroupId);
+        return StashExpandedGroups(screen, keepGroupId, "auto");
     }
 
     /// <summary>面板场景行的「关闭窗口」：有关联快照就按场景关闭，否则兜底直接关这个场景的窗口。</summary>
@@ -567,6 +578,7 @@ public sealed partial class AppShell
     private void RunRules(RuleTriggerKind trigger, Func<RuleFacts> buildFacts)
     {
         if (_disposed) return;
+        _ruleTrigger = trigger;
         _stash.Prune();
         _runner.Run(trigger, buildFacts());
     }
