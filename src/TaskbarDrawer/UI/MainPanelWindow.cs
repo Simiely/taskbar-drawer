@@ -36,9 +36,10 @@ public sealed class MainPanelWindow : Window
     private readonly ToggleRow _monitorMemRow;
     private readonly ToggleRow _monitorCompactRow;
     private readonly NavRow _monitorIntervalRow;
-    private readonly NavRow _verticalChipRow;
+    private readonly NavRow _networkInterfaceRow;
     private int _monitorInterval = 1;
-    private bool _verticalBadgeOnly;
+    private string _networkInterfaceId = NetworkInterfaceRules.Automatic;
+    private IReadOnlyList<NetworkInterfaceSample> _networkInterfaces = Array.Empty<NetworkInterfaceSample>();
     private static readonly int[] MonitorIntervals = { 1, 2, 5 };
     private readonly TextBlock _stashHotkeyValue;
     private readonly TextBlock _stashEditLabel;
@@ -94,8 +95,9 @@ public sealed class MainPanelWindow : Window
             value => MonitorCompactRequested?.Invoke(value), "panel.monitorCompact");
         _monitorIntervalRow = new NavRow("刷新间隔", CycleMonitorInterval, "panel.monitorInterval");
         _monitorIntervalRow.SetSummary("1 秒");
-        _verticalChipRow = new NavRow("竖排胶囊", CycleVerticalChipStyle, "panel.verticalChip");
-        _verticalChipRow.SetSummary("两行");
+        _networkInterfaceRow = new NavRow("网卡", CycleNetworkInterface, "panel.networkInterface");
+        _networkInterfaceRow.SetSummary("自动");
+        _networkInterfaceRow.Root.ToolTip = "选择网速统计哪块网卡：自动跟随系统默认出口，也可以固定到具体网卡";
 
         _stashHotkeyValue = Text("Ctrl+Alt+Shift+D", 11, FontWeights.SemiBold, Theme.TextPrimary);
         _status = Text("", 11, FontWeights.Normal, Theme.TextMuted);
@@ -141,7 +143,9 @@ public sealed class MainPanelWindow : Window
     public event Action<bool> MonitorMemoryRequested;
     public event Action<bool> MonitorCompactRequested;
     public event Action<int> MonitorIntervalRequested;
-    public event Action<bool> VerticalChipStyleRequested;
+
+    /// <summary>网卡选择变化：空字符串 = 自动，否则是 NetworkInterface.Id。</summary>
+    public event Action<string> NetworkInterfaceRequested;
     public event Action<uint, uint> HotkeyChangeRequested;
 
     /// <summary>场景图标里程序原图标的大小（比例 0.55–1.0）。</summary>
@@ -643,30 +647,18 @@ public sealed class MainPanelWindow : Window
         panel.Children.Add(title);
 
         _monitorNetRow.Root.Margin = new Thickness(0, 8, 0, 0);
+        _networkInterfaceRow.Root.Margin = new Thickness(0, 8, 0, 0);
         _monitorCpuRow.Root.Margin = new Thickness(0, 8, 0, 0);
         _monitorMemRow.Root.Margin = new Thickness(0, 8, 0, 0);
         _monitorIntervalRow.Root.Margin = new Thickness(0, 8, 0, 0);
         _monitorCompactRow.Root.Margin = new Thickness(0, 8, 0, 0);
         panel.Children.Add(_monitorNetRow.Root);
+        panel.Children.Add(_networkInterfaceRow.Root);
         panel.Children.Add(_monitorCpuRow.Root);
         panel.Children.Add(_monitorMemRow.Root);
         panel.Children.Add(_monitorIntervalRow.Root);
         panel.Children.Add(_monitorCompactRow.Root);
         return panel;
-    }
-
-    private void CycleVerticalChipStyle()
-    {
-        _verticalBadgeOnly = !_verticalBadgeOnly;
-        _verticalChipRow.SetSummary(_verticalBadgeOnly ? "仅标识" : "两行");
-        VerticalChipStyleRequested?.Invoke(_verticalBadgeOnly);
-    }
-
-    /// <summary>外部同步竖排胶囊样式：只更新视觉，不回调。</summary>
-    public void SetVerticalChipStyle(bool badgeOnly)
-    {
-        _verticalBadgeOnly = badgeOnly;
-        _verticalChipRow.SetSummary(badgeOnly ? "仅标识" : "两行");
     }
 
     private void CycleMonitorInterval()
@@ -688,6 +680,56 @@ public sealed class MainPanelWindow : Window
         _monitorIntervalRow.SetSummary($"{_monitorInterval} 秒");
     }
 
+    /// <summary>外部同步可选网卡列表（打开面板时刷新）；循环顺序与摘要随之更新。</summary>
+    public void SetNetworkInterfaces(IReadOnlyList<NetworkInterfaceSample> interfaces)
+    {
+        _networkInterfaces = interfaces ?? Array.Empty<NetworkInterfaceSample>();
+        UpdateNetworkInterfaceSummary();
+    }
+
+    /// <summary>外部同步当前网卡选择：空字符串表示自动。</summary>
+    public void SetNetworkInterface(string id)
+    {
+        _networkInterfaceId = id ?? NetworkInterfaceRules.Automatic;
+        UpdateNetworkInterfaceSummary();
+    }
+
+    private void CycleNetworkInterface()
+    {
+        var ids = new List<string> { NetworkInterfaceRules.Automatic };
+        ids.AddRange(_networkInterfaces.Select(item => item.Id));
+        int current = ids.FindIndex(id =>
+            string.Equals(id, _networkInterfaceId, StringComparison.OrdinalIgnoreCase));
+        _networkInterfaceId = ids[(current + 1) % ids.Count];
+        UpdateNetworkInterfaceSummary();
+        NetworkInterfaceRequested?.Invoke(_networkInterfaceId);
+    }
+
+    private void UpdateNetworkInterfaceSummary()
+    {
+        if (string.IsNullOrEmpty(_networkInterfaceId))
+        {
+            _networkInterfaceRow.SetSummary("自动");
+            return;
+        }
+
+        NetworkInterfaceSample? match = null;
+        foreach (var item in _networkInterfaces)
+        {
+            if (!string.Equals(item.Id, _networkInterfaceId, StringComparison.OrdinalIgnoreCase)) continue;
+            match = item;
+            break;
+        }
+
+        // 选中的网卡已拔出 / 被禁用：实际统计会回退自动，摘要要说清楚。
+        if (match == null)
+        {
+            _networkInterfaceRow.SetSummary("已移除 · 自动");
+            return;
+        }
+        _networkInterfaceRow.SetSummary(match.Value.IsUp ? match.Value.Name : $"{match.Value.Name}（未连接）");
+    }
+
     /// <summary>外观：任务栏合成图标里原图标多大、角上的场景标识多大，随时可调。</summary>
     private FrameworkElement BuildAppearance()
     {
@@ -706,8 +748,6 @@ public sealed class MainPanelWindow : Window
 
         Ui.Id(_appIconSlider, "panel.appIconScale");
         Ui.Id(_badgeSlider, "panel.badgeScale");
-        _verticalChipRow.Root.Margin = new Thickness(2, 8, 2, 0);
-        panel.Children.Add(_verticalChipRow.Root);
         return panel;
     }
 

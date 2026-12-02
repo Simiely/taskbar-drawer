@@ -106,27 +106,28 @@ public sealed partial class AppShell
     /// </summary>
     private void WireSystemMonitor()
     {
-        _metrics = new SystemMetricsService(Dispatcher.CurrentDispatcher, new Win32SystemMetricsReader());
-        _metrics.Updated += metrics => Safe("metrics.update", () =>
-            _chips.SetStats(MonitorAny, FormatMonitorText(metrics), MonitorWidthText(), MonitorTooltip,
-                FormatMonitorVerticalText(metrics)));
+        _metricsReader = new Win32SystemMetricsReader();
+        _metrics = new SystemMetricsService(Dispatcher.CurrentDispatcher, _metricsReader);
+        _metrics.Updated += metrics => Safe("metrics.update", () => PublishStats(metrics));
         ApplyMonitorSettings();
-        _chips.SetVerticalChipStyle(_settings.VerticalChipStyle == "badgeOnly");
     }
 
     /// <summary>面板勾选 / 改间隔后调用：立即生效，不用重启。</summary>
     private void ApplyMonitorSettings()
     {
         _metrics.IntervalSeconds = _settings.MonitorIntervalSeconds;
+        _metrics.PreferredNetworkInterface = _settings.MonitorNetworkInterface;
         _metrics.Enabled = MonitorAny;
-        _chips.SetStats(MonitorAny, FormatMonitorText(_metrics.Current), MonitorWidthText(), MonitorTooltip,
-            FormatMonitorVerticalText(_metrics.Current));
+        PublishStats(_metrics.Current);
     }
 
-    /// <summary>竖排胶囊样式切换：twoLine / badgeOnly，立即重排。</summary>
-    private void ApplyVerticalChipStyle()
+    /// <summary>把一次采样推给胶囊层：横 / 竖两套文案与分段着色一起给，阈值判断只留在一处。</summary>
+    private void PublishStats(SystemMetrics metrics)
     {
-        _chips.SetVerticalChipStyle(_settings.VerticalChipStyle == "badgeOnly");
+        var (text, segments) = FormatMonitorText(metrics);
+        var (verticalText, verticalSegments) = FormatMonitorVerticalText(metrics);
+        _chips.SetStats(MonitorAny, text, MonitorWidthText(), MonitorTooltip,
+            verticalText, segments, verticalSegments);
     }
 
     private void SetMonitorSetting(Action<AppSettings> change)
@@ -136,38 +137,75 @@ public sealed partial class AppShell
         ApplyMonitorSettings();
         _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
             _settings.MonitorCompact, _settings.MonitorIntervalSeconds);
+        _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
+    }
+
+    /// <summary>面板打开时刷新可选网卡：网卡可能刚插入 / 拔出，列表不能一直是启动时那份。</summary>
+    private void RefreshNetworkInterfaces()
+    {
+        if (_panel == null || _metricsReader == null) return;
+        _panel.SetNetworkInterfaces(_metricsReader.ReadNetworkInterfaces());
+        _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
     }
 
     private bool MonitorAny => _settings.MonitorCpu || _settings.MonitorMemory || _settings.MonitorNetwork;
 
-    private string FormatMonitorText(SystemMetrics metrics)
+    /// <summary>
+    /// 横排监控文案：按项生成分段，CPU / 内存达到阈值时整段标红；网速永不告警。
+    /// Text 与 Segments 内容一致，Text 供 tooltip / 宽度模板使用。
+    /// </summary>
+    private (string Text, IReadOnlyList<ChipTextSegment> Segments) FormatMonitorText(SystemMetrics metrics)
     {
         var parts = new List<string>();
+        var segments = new List<ChipTextSegment>();
+
+        void Add(string part, bool alert)
+        {
+            if (parts.Count > 0) segments.Add(new ChipTextSegment("  ", false));
+            parts.Add(part);
+            segments.Add(new ChipTextSegment(part, alert));
+        }
+
         if (_settings.MonitorNetwork)
         {
             string up = SystemMetricsMath.FormatSpeed(metrics.NetUpBytesPerSecond);
             string down = SystemMetricsMath.FormatSpeed(metrics.NetDownBytesPerSecond);
-            parts.Add($"↑{up} ↓{down}");
+            Add($"↑{up} ↓{down}", false);
         }
         if (_settings.MonitorCpu)
-            parts.Add(_settings.MonitorCompact ? $"{metrics.CpuPercent:0}%" : $"CPU {metrics.CpuPercent:0}%");
+            Add(_settings.MonitorCompact ? $"{metrics.CpuPercent:0}%" : $"CPU {metrics.CpuPercent:0}%",
+                SystemMetricsMath.IsAlert(metrics.CpuPercent));
         if (_settings.MonitorMemory)
-            parts.Add(_settings.MonitorCompact ? $"{metrics.MemoryPercent:0}%" : $"内存 {metrics.MemoryPercent:0}%");
-        return string.Join("  ", parts);
+            Add(_settings.MonitorCompact ? $"{metrics.MemoryPercent:0}%" : $"内存 {metrics.MemoryPercent:0}%",
+                SystemMetricsMath.IsAlert(metrics.MemoryPercent));
+
+        return (string.Join("  ", parts), segments);
     }
 
-    /// <summary>竖排任务栏专用：每项一行，短标签保证 40 px 内宽可读。</summary>
-    private string FormatMonitorVerticalText(SystemMetrics metrics)
+    /// <summary>竖排任务栏专用：每项一行，标签用完整词（CPU / 内存）；过高时整行标红。</summary>
+    private (string Text, IReadOnlyList<ChipTextSegment> Segments) FormatMonitorVerticalText(SystemMetrics metrics)
     {
         var lines = new List<string>();
+        var segments = new List<ChipTextSegment>();
+
+        void Add(string line, bool alert)
+        {
+            if (lines.Count > 0) segments.Add(new ChipTextSegment("\n", false));
+            lines.Add(line);
+            segments.Add(new ChipTextSegment(line, alert));
+        }
+
         if (_settings.MonitorNetwork)
         {
-            lines.Add($"↑ {SystemMetricsMath.FormatSpeed(metrics.NetUpBytesPerSecond)}");
-            lines.Add($"↓ {SystemMetricsMath.FormatSpeed(metrics.NetDownBytesPerSecond)}");
+            Add($"↑ {SystemMetricsMath.FormatSpeed(metrics.NetUpBytesPerSecond)}", false);
+            Add($"↓ {SystemMetricsMath.FormatSpeed(metrics.NetDownBytesPerSecond)}", false);
         }
-        if (_settings.MonitorCpu) lines.Add($"C {metrics.CpuPercent:0}%");
-        if (_settings.MonitorMemory) lines.Add($"M {metrics.MemoryPercent:0}%");
-        return string.Join('\n', lines);
+        if (_settings.MonitorCpu)
+            Add($"CPU {metrics.CpuPercent:0}%", SystemMetricsMath.IsAlert(metrics.CpuPercent));
+        if (_settings.MonitorMemory)
+            Add($"内存 {metrics.MemoryPercent:0}%", SystemMetricsMath.IsAlert(metrics.MemoryPercent));
+
+        return (string.Join('\n', lines), segments);
     }
 
     /// <summary>
@@ -293,13 +331,8 @@ public sealed partial class AppShell
             () => SetMonitorSetting(s => s.MonitorCompact = value));
         _panel.MonitorIntervalRequested += value => Safe("panel.monitorInterval",
             () => SetMonitorSetting(s => s.MonitorIntervalSeconds = value));
-        _panel.VerticalChipStyleRequested += value => Safe("panel.verticalChip", () =>
-        {
-            _settings.VerticalChipStyle = value ? "badgeOnly" : "twoLine";
-            _settings.Save();
-            ApplyVerticalChipStyle();
-            _panel.SetVerticalChipStyle(value);
-        });
+        _panel.NetworkInterfaceRequested += id => Safe("panel.networkInterface",
+            () => SetMonitorSetting(s => s.MonitorNetworkInterface = id));
         _panel.HotkeyChangeRequested += (modifiers, key) => Safe("panel.hotkey", () => ChangeHotkey(modifiers, key));
         _panel.AppIconScaleRequested += value => Safe("panel.appIconSize", () => SetSceneIconSizes(value, null));
         _panel.SceneBadgeScaleRequested += value => Safe("panel.badgeSize", () => SetSceneIconSizes(null, value));
@@ -315,6 +348,8 @@ public sealed partial class AppShell
         // 本程序 UI 操作期间暂停单窗口模式，走完再恢复。
         _single.SuspendTemporarily(600, "打开主面板");
         UpdateSurface();
+        // 网卡可能已经增删：每次打开面板都重新枚举，摘要和循环顺序才是当下的。
+        Safe("panel.networkInterfaces", RefreshNetworkInterfaces);
         _panel.ShowPanel();
         if (!wasVisible) Feedback("主面板已打开");
     }

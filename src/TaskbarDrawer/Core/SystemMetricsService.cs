@@ -17,6 +17,8 @@ public sealed class SystemMetricsService : IDisposable
     private ulong _previousUser;
     private ulong _previousReceived;
     private ulong _previousSent;
+    private string _networkId;
+    private string _preferredNetworkInterface = NetworkInterfaceRules.Automatic;
     private DateTime _previousAt;
     private bool _hasBaseline;
     private bool _disposed;
@@ -56,6 +58,22 @@ public sealed class SystemMetricsService : IDisposable
         set => _timer.Interval = TimeSpan.FromSeconds(Math.Clamp(value, 1, 10));
     }
 
+    /// <summary>
+    /// 手动选择的网卡 Id；空字符串 = 自动跟随默认路由。
+    /// 切换后下一轮会重建网络基线，避免拿两块网卡的累计值相减。
+    /// </summary>
+    public string PreferredNetworkInterface
+    {
+        get => _preferredNetworkInterface;
+        set
+        {
+            string next = value ?? NetworkInterfaceRules.Automatic;
+            if (string.Equals(_preferredNetworkInterface, next, StringComparison.OrdinalIgnoreCase)) return;
+            _preferredNetworkInterface = next;
+            _networkId = null;
+        }
+    }
+
     public void Start()
     {
         if (_disposed || _timer.IsEnabled) return;
@@ -72,7 +90,13 @@ public sealed class SystemMetricsService : IDisposable
         {
             var cpu = _reader.ReadCpuTimes();
             var memory = _reader.ReadMemory();
-            var network = _reader.ReadNetworkBytes();
+            var interfaces = _reader.ReadNetworkInterfaces();
+            int defaultIndex = interfaces.Count == 0 ? 0 : _reader.ReadDefaultRouteInterfaceIndex();
+            var network = NetworkInterfaceRules.Pick(interfaces, defaultIndex, _preferredNetworkInterface);
+            ulong received = network?.Received ?? 0;
+            ulong sent = network?.Sent ?? 0;
+            string networkId = network?.Id;
+            string networkName = network?.Name ?? "";
             var now = _now();
 
             if (!_hasBaseline)
@@ -80,26 +104,33 @@ public sealed class SystemMetricsService : IDisposable
                 _previousIdle = cpu.Idle;
                 _previousKernel = cpu.Kernel;
                 _previousUser = cpu.User;
-                _previousReceived = network.Received;
-                _previousSent = network.Sent;
+                _previousReceived = received;
+                _previousSent = sent;
+                _networkId = networkId;
                 _previousAt = now;
                 _hasBaseline = true;
                 return;
             }
 
             double seconds = (now - _previousAt).TotalSeconds;
+            // 网卡切换（手动切换 / Wi-Fi 与有线互切 / 网卡被移除）：累计计数器不是同一块网卡，
+            // 这一轮网速按 0 计，只重建基线；CPU / 内存照常更新。
+            bool networkChanged = !string.Equals(_networkId, networkId, StringComparison.OrdinalIgnoreCase);
+
             var metrics = new SystemMetrics(
                 SystemMetricsMath.CpuPercent(_previousIdle, _previousKernel, _previousUser,
                     cpu.Idle, cpu.Kernel, cpu.User),
                 SystemMetricsMath.MemoryPercent(memory.Total, memory.Available),
-                SystemMetricsMath.BytesPerSecond(_previousSent, network.Sent, seconds),
-                SystemMetricsMath.BytesPerSecond(_previousReceived, network.Received, seconds));
+                networkChanged ? 0 : SystemMetricsMath.BytesPerSecond(_previousSent, sent, seconds),
+                networkChanged ? 0 : SystemMetricsMath.BytesPerSecond(_previousReceived, received, seconds),
+                networkName);
 
             _previousIdle = cpu.Idle;
             _previousKernel = cpu.Kernel;
             _previousUser = cpu.User;
-            _previousReceived = network.Received;
-            _previousSent = network.Sent;
+            _previousReceived = received;
+            _previousSent = sent;
+            _networkId = networkId;
             _previousAt = now;
 
             Current = metrics;

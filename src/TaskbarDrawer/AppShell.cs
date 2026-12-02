@@ -28,6 +28,7 @@ public sealed partial class AppShell : IDisposable
     private TrayService _tray;
     private TaskbarChipLayer _chips;
     private SystemMetricsService _metrics;
+    private ISystemMetricsReader _metricsReader;
     private MainPanelWindow _panel;
     private SceneEditorWindow _sceneEditor;
     private string _sceneEditorId;
@@ -104,7 +105,8 @@ public sealed partial class AppShell : IDisposable
         _panel.SetAutoStart(autoStart);
         _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
             _settings.MonitorCompact, _settings.MonitorIntervalSeconds);
-        _panel.SetVerticalChipStyle(_settings.VerticalChipStyle == "badgeOnly");
+        _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
+        Safe("panel.networkInterfaces", RefreshNetworkInterfaces);
         RefreshExclusionManager();
         _panel.SetSceneIconSizes(_settings.SceneAppIconSize, _settings.SceneBadgeSize);
 

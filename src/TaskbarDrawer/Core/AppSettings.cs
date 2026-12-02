@@ -48,10 +48,10 @@ public sealed class AppSettings
     public int MonitorIntervalSeconds { get; set; } = 1;
     public bool MonitorCompact { get; set; }
 
-    /// <summary>竖排任务栏胶囊样式：twoLine = 标识 + 名字两行；badgeOnly = 只显示标识。</summary>
-    public string VerticalChipStyle { get; set; } = "twoLine";
+    /// <summary>网速统计的网卡："" = 自动跟随默认路由；否则是 NetworkInterface.Id（GUID）。</summary>
+    public string MonitorNetworkInterface { get; set; } = NetworkInterfaceRules.Automatic;
 
-    private const int CurrentVersion = 8;
+    private const int CurrentVersion = 9;
 
     /// <summary>当前生效的排除列表：内置资源管理器永远在第一位。</summary>
     public IReadOnlyList<WindowExclusion> Exclusions()
@@ -316,8 +316,12 @@ public sealed class AppSettings
             if (settings.MonitorIntervalSeconds < 1 || settings.MonitorIntervalSeconds > 10)
                 settings.MonitorIntervalSeconds = 1;
 
-            if (settings.VerticalChipStyle is not ("badgeOnly" or "twoLine"))
-                settings.VerticalChipStyle = "twoLine";
+            // 网卡键只接受空字符串或合法 GUID；手改成乱码时回退自动，避免一直选不中。
+            if (!string.IsNullOrWhiteSpace(settings.MonitorNetworkInterface) &&
+                !Guid.TryParse(settings.MonitorNetworkInterface, out _))
+                settings.MonitorNetworkInterface = NetworkInterfaceRules.Automatic;
+            settings.MonitorNetworkInterface ??= NetworkInterfaceRules.Automatic;
+
             return settings;
         }
         catch

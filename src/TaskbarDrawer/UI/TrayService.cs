@@ -16,6 +16,8 @@ public sealed class TrayService : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
     private readonly Forms.Timer _clickTimer;
+    private readonly Forms.Timer _promotionTimer;
+    private int _promotionAttempts;
     private bool _singleClickPending;
     private readonly Forms.ContextMenuStrip _menu;
     private readonly Forms.ToolStripMenuItem _openPanel;
@@ -158,6 +160,11 @@ public sealed class TrayService : IDisposable
             OpenPanelRequested?.Invoke();
         };
 
+        // Win11 默认把新图标收进 ^：Explorer 的条目可能延迟出现，重试几次把它固定住。
+        _promotionTimer = new Forms.Timer { Interval = 700 };
+        _promotionTimer.Tick += (_, _) => TryPromoteIcon();
+        _promotionTimer.Start();
+
         // 菜单关掉之后再把开着期间攒下的改动补上：从可见的下拉里删子项会把菜单收起来。
         _menu.Closed += (_, _) =>
         {
@@ -196,6 +203,32 @@ public sealed class TrayService : IDisposable
     {
         if (_disposed) return;
         _version.Text = $"版本 {text}";
+    }
+
+    /// <summary>
+    /// 把托盘图标固定到通知区：Explorer 延迟创建条目，最多重试 10 次（约 7 秒）；
+    /// 失败只记一行日志，不影响托盘本身。
+    /// </summary>
+    private void TryPromoteIcon()
+    {
+        if (_disposed)
+        {
+            _promotionTimer.Stop();
+            return;
+        }
+
+        var result = TrayIconPromotion.TryPromote(Environment.ProcessPath, out string message);
+        if (result is TrayPromotionResult.Promoted or TrayPromotionResult.AlreadyPromoted)
+        {
+            _promotionTimer.Stop();
+            if (result == TrayPromotionResult.Promoted) Diagnostics.Info("tray", message);
+            return;
+        }
+
+        if (result == TrayPromotionResult.Pending && ++_promotionAttempts < 10) return;
+
+        _promotionTimer.Stop();
+        Diagnostics.Info("tray", $"托盘图标未能固定：{message}");
     }
 
     /// <summary>菜单项右侧显示当前快捷键，随用户改键实时更新。</summary>
@@ -309,6 +342,8 @@ public sealed class TrayService : IDisposable
         _disposed = true;
         _clickTimer.Stop();
         _clickTimer.Dispose();
+        _promotionTimer.Stop();
+        _promotionTimer.Dispose();
         _icon.Visible = false;
         _icon.Dispose();
         _menu.Dispose();

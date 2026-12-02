@@ -12,6 +12,9 @@ public interface ISystemMetricsReader
     /// <summary>物理内存总量 / 可用量（字节）。</summary>
     (ulong Total, ulong Available) ReadMemory();
 
-    /// <summary>所有在线网卡的累计收 / 发字节数。</summary>
-    (ulong Received, ulong Sent) ReadNetworkBytes();
+    /// <summary>所有参与统计的网卡的累计收 / 发字节数（已排除回环 / 隧道）。</summary>
+    IReadOnlyList<NetworkInterfaceSample> ReadNetworkInterfaces();
+
+    /// <summary>系统默认出口网卡的 IPv4 接口索引；没有默认路由时返回 0。</summary>
+    int ReadDefaultRouteInterfaceIndex();
 }

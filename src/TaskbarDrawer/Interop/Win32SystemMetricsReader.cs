@@ -1,22 +1,21 @@
 using System.ComponentModel;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using TaskbarDrawer.Core;
 
 namespace TaskbarDrawer.Interop;
 
 /// <summary>
-/// Win32 计数器实现：
+/// 系统计数器实现：
 /// CPU 用 GetSystemTimes（和任务管理器同源，开销极低）；
 /// 内存用 GlobalMemoryStatusEx；
-/// 网速用 GetIfTable（MIB_IFROW 的累计字节差分，只统计 Up 且非 Loopback / Tunnel 的网卡）。
-/// 旧接口的计数器是 32 位，会 4GB 回绕，所以这里按网卡做「回绕安全」的累计。
+/// 网速用 .NET NetworkInterface 的 64 位累计字节（IPv4 + IPv6 求和），
+/// 默认路由网卡用 GetBestInterface 识别（8.8.8.8 只作探针地址）。
 /// </summary>
 public sealed class Win32SystemMetricsReader : ISystemMetricsReader
 {
-    private readonly Dictionary<uint, (uint In, uint Out)> _lastByIndex = new();
-    private ulong _totalIn;
-    private ulong _totalOut;
-    private bool _hasNetworkBaseline;
+    // 8.8.8.8 的网络字节序恰好是 0x08080808，只用来让系统回答「走哪块网卡」。
+    private const uint RouteProbeAddress = 0x08080808;
 
     public (ulong Idle, ulong Kernel, ulong User) ReadCpuTimes()
     {
@@ -33,70 +32,86 @@ public sealed class Win32SystemMetricsReader : ISystemMetricsReader
         return (status.ullTotalPhys, status.ullAvailPhys);
     }
 
-    public (ulong Received, ulong Sent) ReadNetworkBytes()
+    public IReadOnlyList<NetworkInterfaceSample> ReadNetworkInterfaces()
     {
-        var rows = ReadInterfaceRows();
-        if (!_hasNetworkBaseline)
+        var samples = new List<NetworkInterfaceSample>();
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
         {
-            foreach (var row in rows)
-                _lastByIndex[row.Index] = (row.InOctets, row.OutOctets);
-            _hasNetworkBaseline = true;
-            return (0, 0);
+            // 回环 / 隧道不是真实出口，算进去会把同一份流量重复统计。
+            if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                continue;
+
+            bool isUp = nic.OperationalStatus == OperationalStatus.Up;
+            int ipv4Index = ReadIpv4Index(nic);
+
+            // 过滤驱动的影子接口（如「以太网-WFP Native MAC Layer…」）通常是 Down 且没有 IPv4 索引，
+            // 不排除会把同一个适配器列出五六次。
+            if (!isUp && ipv4Index == 0) continue;
+
+            var (received, sent) = ReadBytes(nic);
+            samples.Add(new NetworkInterfaceSample(
+                nic.Id,
+                nic.Name,
+                nic.Description,
+                isUp,
+                ipv4Index,
+                nic.Speed,
+                received,
+                sent));
         }
 
-        // 移除已经消失的网卡，避免字典越积越大。
-        var alive = rows.Select(r => r.Index).ToHashSet();
-        foreach (var stale in _lastByIndex.Keys.Where(index => !alive.Contains(index)).ToArray())
-            _lastByIndex.Remove(stale);
-
-        foreach (var row in rows)
-        {
-            if (_lastByIndex.TryGetValue(row.Index, out var last))
-            {
-                // 32 位计数器：unchecked 减法天然处理 4GB 回绕。
-                _totalIn += unchecked(row.InOctets - last.In);
-                _totalOut += unchecked(row.OutOctets - last.Out);
-            }
-            _lastByIndex[row.Index] = (row.InOctets, row.OutOctets);
-        }
-
-        return (_totalIn, _totalOut);
+        // 面板按「在线优先、名称排序」展示，循环切换时顺序稳定。
+        return samples
+            .OrderByDescending(sample => sample.IsUp)
+            .ThenBy(sample => sample.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
     }
 
-    private static List<(uint Index, uint InOctets, uint OutOctets)> ReadInterfaceRows()
+    public int ReadDefaultRouteInterfaceIndex()
     {
-        int size = 0;
-        GetIfTable(IntPtr.Zero, ref size, false);
-        if (size <= 0) throw new Win32Exception(Marshal.GetLastWin32Error());
+        // 返回 0 (NO_ERROR) 时 pdwBestIfIndex 就是默认出口网卡的 IPv4 索引；
+        // 没有路由（完全断网）时返回错误码，交给规则层回退「流量最大的在线网卡」。
+        return GetBestInterface(RouteProbeAddress, out uint index) == 0 ? (int)index : 0;
+    }
 
-        IntPtr buffer = Marshal.AllocHGlobal(size);
+    private static int ReadIpv4Index(NetworkInterface nic)
+    {
         try
         {
-            if (GetIfTable(buffer, ref size, false) != 0)
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-
-            int count = Marshal.ReadInt32(buffer);
-            var rows = new List<(uint, uint, uint)>(count);
-            int rowSize = Marshal.SizeOf<MIB_IFROW>();
-            IntPtr cursor = IntPtr.Add(buffer, sizeof(int));
-            for (int i = 0; i < count; i++)
-            {
-                var row = Marshal.PtrToStructure<MIB_IFROW>(cursor);
-                cursor = IntPtr.Add(cursor, rowSize);
-
-                // IF_OPER_STATUS_OPERATIONAL = 1；排除回环（24）与隧道（131），
-                // 否则 VPN/代理会把同一份流量重复计入。
-                if (row.dwOperStatus != 1) continue;
-                if (row.dwType == 24 || row.dwType == 131) continue;
-                rows.Add((row.dwIndex, row.dwInOctets, row.dwOutOctets));
-            }
-            return rows;
+            return nic.GetIPProperties().GetIPv4Properties()?.Index ?? 0;
         }
-        finally
+        catch (NetworkInformationException)
         {
-            Marshal.FreeHGlobal(buffer);
+            return 0;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return 0;
         }
     }
+
+    /// <summary>
+    /// 读一块网卡的 64 位累计字节（GetIPStatistics 已包含该接口全部流量）；
+    /// 取不到时按 0 处理，不让单块网卡拖垮整轮采样。
+    /// </summary>
+    private static (ulong Received, ulong Sent) ReadBytes(NetworkInterface nic)
+    {
+        try
+        {
+            var stats = nic.GetIPStatistics();
+            return (ToUInt64(stats.BytesReceived), ToUInt64(stats.BytesSent));
+        }
+        catch (NetworkInformationException)
+        {
+            return (0, 0);
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return (0, 0);
+        }
+    }
+
+    private static ulong ToUInt64(long value) => value <= 0 ? 0 : (ulong)value;
 
     private static ulong ToUInt64(FILETIME time)
         => ((ulong)time.High << 32) | time.Low;
@@ -122,34 +137,6 @@ public sealed class Win32SystemMetricsReader : ISystemMetricsReader
         public ulong ullAvailExtendedVirtual;
     }
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct MIB_IFROW
-    {
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-        public string wszName;
-        public uint dwIndex;
-        public uint dwType;
-        public uint dwMtu;
-        public uint dwSpeed;
-        public uint dwPhysAddrLen;
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)]
-        public byte[] bPhysAddr;
-        public uint dwAdminStatus;
-        public uint dwOperStatus;
-        public uint dwLastChange;
-        public uint dwInOctets;
-        public uint dwOutOctets;
-        public uint dwInUcastPkts;
-        public uint dwInNUcastPkts;
-        public uint dwInDiscards;
-        public uint dwInErrors;
-        public uint dwInUnknownProtos;
-        public uint dwOutUcastPkts;
-        public uint dwOutNUcastPkts;
-        public uint dwOutDiscards;
-        public uint dwOutErrors;
-    }
-
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetSystemTimes(out FILETIME idleTime, out FILETIME kernelTime, out FILETIME userTime);
@@ -158,6 +145,6 @@ public sealed class Win32SystemMetricsReader : ISystemMetricsReader
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX buffer);
 
-    [DllImport("iphlpapi.dll", SetLastError = true)]
-    private static extern int GetIfTable(IntPtr table, ref int size, [MarshalAs(UnmanagedType.Bool)] bool order);
+    [DllImport("iphlpapi.dll")]
+    private static extern int GetBestInterface(uint dwDestAddr, out uint pdwBestIfIndex);
 }

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -8,6 +9,9 @@ using TaskbarDrawer.Core;
 using TaskbarDrawer.Interop;
 
 namespace TaskbarDrawer.UI;
+
+/// <summary>监控条的一段文字：Alert=true 时用告警色（红色）。</summary>
+public sealed record ChipTextSegment(string Text, bool Alert);
 
 /// <summary>
 /// 一枚任务栏胶囊：贴住任务栏的 topmost 无边框小窗，显示「场景标识 + 场景名」。
@@ -34,9 +38,9 @@ public sealed class TaskbarChipWindow : Window
     private bool _expanded;
     private bool _hovering;
     private bool _vertical;
-    private bool _badgeOnly;
     private string _fullText = "";
     private string _shortText;
+    private IReadOnlyList<ChipTextSegment> _segments;
     private SceneBadge _badgeValue;
     private double _badgeSize = 14;
 
@@ -165,10 +169,13 @@ public sealed class TaskbarChipWindow : Window
     }
 
     /// <summary>设置场景标识、显示文字、悬浮提示与展开态配色。</summary>
-    public void SetContent(SceneBadge badge, string text, string tooltip, bool expanded)
+    /// <param name="segments">可选的分段文字：用于监控条按项着色；为空时直接显示 text。</param>
+    public void SetContent(SceneBadge badge, string text, string tooltip, bool expanded,
+        IReadOnlyList<ChipTextSegment> segments = null)
     {
         _badgeValue = badge;
         _fullText = text ?? "";
+        _segments = segments;
         _tooltip.Content = tooltip;
         _tooltip.IsEnabled = !string.IsNullOrEmpty(tooltip);
         ApplyLayout();
@@ -180,22 +187,20 @@ public sealed class TaskbarChipWindow : Window
     }
 
     /// <summary>
-    /// 竖排任务栏的两种胶囊样式：
-    /// <paramref name="badgeOnly"/> = 只显示标识（名字只进 tooltip）；
-    /// 否则「标识在上、名字在下」两行。<paramref name="shortText"/> 是竖排用的短名字。
+    /// 竖排任务栏固定「标识在上、名字在下」两行。
+    /// <paramref name="shortText"/> 是竖排用的短名字（最多 3 字），完整名字在 tooltip 里。
     /// </summary>
-    public void SetLayout(bool vertical, bool badgeOnly, string shortText = null)
+    public void SetLayout(bool vertical, string shortText = null)
     {
-        if (_vertical == vertical && _badgeOnly == badgeOnly && _shortText == shortText) return;
+        if (_vertical == vertical && _shortText == shortText) return;
         _vertical = vertical;
-        _badgeOnly = badgeOnly;
         _shortText = shortText;
         ApplyLayout();
     }
 
     private void ApplyLayout()
     {
-        _badgeSize = _vertical ? (_badgeOnly ? 22 : 17) : 14;
+        _badgeSize = _vertical ? 17 : 14;
         _badge.Content = _badgeValue == null ? null : Ui.Badge(_badgeValue, _badgeSize);
         _badge.Visibility = _badgeValue == null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -203,9 +208,9 @@ public sealed class TaskbarChipWindow : Window
         {
             _root.Padding = new Thickness(3, 2, 3, 2);
             _text.FontSize = 10;
-            _text.Text = _shortText ?? _fullText;
-            _text.Visibility = _badgeOnly ? Visibility.Collapsed : Visibility.Visible;
-            _badge.Margin = new Thickness(0, 0, 0, _badgeOnly ? 0 : 1);
+            ApplyText(_shortText ?? _fullText);
+            _text.Visibility = Visibility.Visible;
+            _badge.Margin = new Thickness(0, 0, 0, 1);
             _badge.HorizontalAlignment = HorizontalAlignment.Center;
 
             if (_root.Child is not StackPanel)
@@ -225,7 +230,7 @@ public sealed class TaskbarChipWindow : Window
         {
             _root.Padding = new Thickness(8, 0, 8, 0);
             _text.FontSize = TextFontSize;
-            _text.Text = _fullText;
+            ApplyText(_fullText);
             _text.Visibility = Visibility.Visible;
             _badge.Margin = new Thickness(0, 0, 5, 0);
             _badge.HorizontalAlignment = HorizontalAlignment.Center;
@@ -245,6 +250,34 @@ public sealed class TaskbarChipWindow : Window
                 panel.Children.Add(_badge);
                 panel.Children.Add(_text);
                 _root.Child = panel;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 渲染文字：有分段时逐段着色（告警段用红色），分段内的换行转成 LineBreak；
+    /// 没有分段时退回整段文本。
+    /// </summary>
+    private void ApplyText(string fallback)
+    {
+        _text.Inlines.Clear();
+        if (_segments == null || _segments.Count == 0)
+        {
+            _text.Text = fallback;
+            return;
+        }
+
+        foreach (var segment in _segments)
+        {
+            string[] lines = segment.Text.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i > 0) _text.Inlines.Add(new LineBreak());
+                if (lines[i].Length == 0) continue;
+                _text.Inlines.Add(new Run(lines[i])
+                {
+                    Foreground = segment.Alert ? Theme.DangerBrush : Theme.TextPrimary
+                });
             }
         }
     }

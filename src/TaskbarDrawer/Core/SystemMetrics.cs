@@ -2,12 +2,13 @@ using System.Globalization;
 
 namespace TaskbarDrawer.Core;
 
-/// <summary>一次采样结果：CPU / 内存百分比 + 网速（字节/秒）。</summary>
+/// <summary>一次采样结果：CPU / 内存百分比 + 网速（字节/秒）+ 当前统计的网卡名。</summary>
 public readonly record struct SystemMetrics(
     double CpuPercent,
     double MemoryPercent,
     double NetUpBytesPerSecond,
-    double NetDownBytesPerSecond);
+    double NetDownBytesPerSecond,
+    string NetworkName = "");
 
 /// <summary>
 /// 指标换算的纯规则：差分、回绕保护、百分比夹取。抽出来便于用假时钟单测，
@@ -15,6 +16,11 @@ public readonly record struct SystemMetrics(
 /// </summary>
 public static class SystemMetricsMath
 {
+    /// <summary>CPU / 内存占用达到这个百分比就标红告警（网速不告警）。</summary>
+    public const int AlertPercent = 80;
+
+    /// <summary>该指标是否需要标红。</summary>
+    public static bool IsAlert(double percent) => percent >= AlertPercent;
     /// <summary>
     /// CPU 占用：GetSystemTimes 的 kernel 时间包含 idle，所以总量是 kernel+user 的增量，
     /// 空闲占比 = idle 增量 / 总量。计数器没动（两次采样太近）时返回 0。
