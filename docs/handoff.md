@@ -19,7 +19,7 @@ related: []
 
 ## 当前状态
 
-- 版本 **1.21.0**：附件 `attachments/TaskbarDrop` 入库（TaskbarDrop 0.2.2，源码 + SVG 图标 + 独立发布包）；主程序功能未变，拖放能力融合见待办
+- 版本 **1.21.0**：附件 `attachments/TaskbarDrop` 入库（TaskbarDrop 0.2.2，源码 + SVG 图标 + 独立发布包）；**tag `v1.21.0` 已推送，GitHub Release 已发布**——资产 `TaskbarDrawer-1.21.0-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow success；本机部署 `D:\Tool\TaskbarDrawer-1.21.0-win-x64`；主程序功能未变，拖放能力融合见待办
 - 版本 **1.20.3**（main 已推送；1.20.3 最后一处功能修复是 `12b47a9`，文档收尾提交在其后；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag `v1.20.3` 已推送，GitHub Release 已发布**——`TaskbarDrawer v1.20.3`，资产 `TaskbarDrawer-1.20.3-win-x64.zip`，release workflow run `46812835584` success）
 - 1.17–1.20.3：系统监控（CPU / 内存 / 网速）、竖排任务栏两行适配、单网卡统计 + 面板网卡菜单实时上下行、CPU / 内存 ≥ 80% 红色、托盘图标固定、场景重启认领；单测 **223/223**
 - 1.16.1：修「排除管理里看不到 / 加不进已打开的窗口」——打开即展开候选列表（`ExpandPicker`），展开时按内容撑高窗口（上限为所在屏工作区）并滚到列表开头；与场景详情互斥、首次打开后 `Activate`。新增 `[exclusions]` 日志：刷新记录规则数 / 候选数，添加请求记入参、跳过 / 失败 / 落盘各一行。**复测先看日志里的 `候选=N`**：N=0 才说明枚举有问题，否则是界面可见性
