@@ -19,7 +19,7 @@ related: []
 
 ## 当前状态
 
-- 版本 **1.20.3**（main 已推送，代码 `0f88f5f`；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag / GitHub Release 仍停在 `v1.16.1`**，1.17–1.20.3 尚未打 tag）
+- 版本 **1.20.3**（main 已推送；1.20.3 最后一处功能修复是 `12b47a9`，文档收尾提交在其后；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag `v1.20.3` 已推送**，指向文档基线提交 `02c0e91`；GitHub Release workflow 结果未确认——本机没配 `GH_TOKEN`，`gh run list` / `gh release view` 都查不了，不要声称已发布）
 - 1.17–1.20.3：系统监控（CPU / 内存 / 网速）、竖排任务栏两行适配、单网卡统计 + 面板网卡菜单实时上下行、CPU / 内存 ≥ 80% 红色、托盘图标固定、场景重启认领；单测 **223/223**
 - 1.16.1：修「排除管理里看不到 / 加不进已打开的窗口」——打开即展开候选列表（`ExpandPicker`），展开时按内容撑高窗口（上限为所在屏工作区）并滚到列表开头；与场景详情互斥、首次打开后 `Activate`。新增 `[exclusions]` 日志：刷新记录规则数 / 候选数，添加请求记入参、跳过 / 失败 / 落盘各一行。**复测先看日志里的 `候选=N`**：N=0 才说明枚举有问题，否则是界面可见性
 - 1.16.0：新增「排除管理」——主面板「排除管理」在右侧展开独立小窗（`UI/ExclusionWindow`），列表内置资源管理器（默认勾选、可关不可删）+ 用户添加的应用；「添加已打开的窗口」按应用聚合，规则按 exe 全路径记录（读不到时退回进程名），重开窗口仍生效。设置升 v6（`SingleWindowExclusions` 列表，旧 `ExcludeExplorerFromSingleWindow` 自动迁移并继续写回）；单窗口模式改用 `WindowExclusion.MatchesAny` + `ShouldSkipExcludedWindow`，属于场景的窗口不受排除影响
@@ -51,7 +51,7 @@ related: []
 - 1.8.1 走查修复：18 条链路 → 13 个问题、修 11 个，见 [walkthrough/report-1.md](walkthrough/report-1.md)
 - 1.8.0 结构：`AppShell` 拆三片（`AppShell.cs` 组合根 / `.Commands.cs` 命令 / `.Wiring.cs` 接线）
 - 1.7.1 胶囊 z 序：事件驱动 + 250 ms 守卫，实测 74–176 ms
-- 验收基线：`dotnet build` 0 警告 0 错误、`dotnet test` **183/183**、`REPO CHECK: PASS`
+- 验收基线：`dotnet build` 0 警告 0 错误、`dotnet test` **223/223**、`REPO CHECK: PASS`
 - 主线一句话：`AppShell` 是组合根（三片），收纳走 `StashAllService`（运行时组），快照走 `WorkspaceService`，两者靠 `SavedGroup.Id` / `StashGroup.SavedId` 关联；窗口隐藏与图标装饰在 `WindowStash`；**场景回到屏幕必须走 `FinishSceneOpen` 收尾**（坑 10）；**弹窗不是窗口，按窗口簇处理**（坑 11）
 
 ## 待办（按收益排序）
@@ -80,7 +80,8 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 
 - 第 1 轮已完成：[能力清单](walkthrough/capabilities.md) → [素材 + 矩阵](walkthrough/scenarios.md) → [报告](walkthrough/report-1.md)，修掉 11 个问题
 - **1.15.5 实机复测**：飞书场景展开 / 不展开两种状态下打开聊天里的图片、视频，飞书主窗口都不应被最小化；日志出现 `保留宿主 0x…(pid=19236)` 即命中
-- **第 2 轮待做**：① 实机回归 report-1 的 5 步单窗口复测；② 补 S-14 多屏链（需双显示器）；③ 开 1 个新探索会话（charter：`Explore 场景详情与追加列表 with 多窗口/最小化状态 to discover 状态残留与禁用态陷阱`）；④ 收敛判据见方法 C1（🔴 清零 + 两轮递减 + 回归全绿）
+- 第 2 轮已完成：[报告](walkthrough/report-2.md)——能力清单补到 C-28、场景矩阵补到 S-24，复核 1.20.1 / 1.20.3 两处修复；**是能力补齐 + 修复回归，不是全量重走**
+- **第 2 轮遗留抽检**：① 多屏 + 竖排 + 高 DPI 组合；② 排除管理「添加已打开窗口 / 关闭资源管理器开关」全链；③ 网卡长时断开 / 重连；④ report-1 里仍靠代码审查的自启 / 热键 / 提权项。收敛判据见方法 C1（🔴 清零 + 两轮递减 + 回归全绿）
 
 ## 已落地：任务栏残留圆点（1.6.7 起）
 
@@ -91,7 +92,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 
 ## 发布流程
 
-- 源码目录：`C:\Users\2504\Documents\Trae-CN\temp_20261125_01\taskbar-drawer`（直接 git push；认证走 Windows 凭据管理器或一次性请求头，不要把 token 写进文件）
+- 源码目录：`E:\lattice\代码\taskbar-drawer`（直接 git push；认证走 Windows 凭据管理器或一次性请求头，不要把 token 写进文件）
 - 本地发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1`（PowerShell 7 可用 `pwsh tools/release.ps1`）——校验版本 / 干净工作区 → build + test → `dotnet publish` 单文件 → 写 `使用说明.txt` + `LICENSE.txt` → `dist\TaskbarDrawer-<版本>-win-x64.zip`，输出 SHA256
 - 版本与资产命名沿用 `v{版本}`：Release 标题 `TaskbarDrawer v{版本}`，资产 `TaskbarDrawer-{版本}-win-x64.zip`（框架依赖单文件 exe + 中文使用说明 + LICENSE），正文按「主要变化 / 下载 / 验证」三段写
 - 发布：本地干净后 `git push origin main`；打 tag `v{版本}` 并推送，`.github/workflows/release.yml` 会自动构建/上传；也可以本地 `gh release create`（token 从 Windows 凭据管理器读取，不要写进文件）
