@@ -25,6 +25,27 @@ public sealed class SingleWindowMode : IDisposable
     private bool _applying;
     private bool _disposed;
 
+    // 忽略/跳过是高频噪声（实机 1 天 180 行）：按分钟聚合，只留计数与最近一条。
+    private int _skippedRelatedCount;
+    private DateTime _skippedRelatedAt;
+    private int _skippedForegroundCount;
+    private DateTime _skippedForegroundAt;
+
+    /// <summary>一分钟内同类日志只落一条，被压掉的条数附在下一条后面。</summary>
+    private static void LogAggregated(ref int count, ref DateTime lastAt, string message)
+    {
+        var now = DateTime.UtcNow;
+        if ((now - lastAt).TotalSeconds < 60)
+        {
+            count++;
+            return;
+        }
+        string merged = count > 0 ? $"（上一分钟合并 {count} 次）" : "";
+        Diagnostics.Info("single", message + merged);
+        count = 0;
+        lastAt = now;
+    }
+
     public SingleWindowMode(Dispatcher dispatcher)
     {
         _callback = OnWinEvent;
@@ -250,7 +271,7 @@ public sealed class SingleWindowMode : IDisposable
                 int related = GroupOfRelated(foreground);
                 if (related != 0)
                 {
-                    Diagnostics.Info("single",
+                    LogAggregated(ref _skippedRelatedCount, ref _skippedRelatedAt,
                         $"跳过前台 0x{foreground.ToInt64():X}（与场景 {related} 同应用，不是成员） " +
                         $"class={NativeMethods.ClassName(foreground)} " +
                         $"owner=0x{NativeMethods.Owner(foreground).ToInt64():X}");
@@ -269,7 +290,7 @@ public sealed class SingleWindowMode : IDisposable
 
             if (ShouldIgnoreForeground(group, exclusion))
             {
-                Diagnostics.Info("single",
+                LogAggregated(ref _skippedForegroundCount, ref _skippedForegroundAt,
                     $"忽略前台 0x{foreground.ToInt64():X}（{exclusion}）" +
                     $" class={NativeMethods.ClassName(foreground)}" +
                     $" owner=0x{NativeMethods.Owner(foreground).ToInt64():X}" +
@@ -301,7 +322,7 @@ public sealed class SingleWindowMode : IDisposable
 
             if (ShouldSkipExcludedWindow(group, IsExcluded(foreground)))
             {
-                Diagnostics.Info("single",
+                LogAggregated(ref _skippedForegroundCount, ref _skippedForegroundAt,
                     $"忽略前台 0x{foreground.ToInt64():X}（排除项）" +
                     $" class={NativeMethods.ClassName(foreground)}");
                 return;

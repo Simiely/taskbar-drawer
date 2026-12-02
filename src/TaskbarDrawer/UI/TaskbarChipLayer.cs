@@ -104,6 +104,10 @@ public sealed class TaskbarChipLayer : IDisposable
     /// <summary>触发这次体检的事件时刻，用来在日志里量「被盖 → 复位」的真实耗时。</summary>
     private DateTime _triggerAt;
 
+    // 守卫每 120ms 跑一次，压住期间会连发；1 秒内只落一条，其余合并计数。
+    private DateTime _lastRaiseLogAt;
+    private int _raiseSuppressed;
+
     /// <summary>位置监听当前订阅的进程（Explorer）；它重启后 PID 会变，需要重新挂。</summary>
     private uint _locationHookProcess;
 
@@ -289,9 +293,19 @@ public sealed class TaskbarChipLayer : IDisposable
             }
 
             // 这一行是这次修复的验收依据：实机点任务栏后看耗时是否稳定在几十毫秒内。
+            // 1 秒内只落一条，连续守卫触发的合并成「合并 N 次」，避免 1 天 400+ 行刷屏。
+            var now = DateTime.UtcNow;
+            if ((now - _lastRaiseLogAt).TotalSeconds < 1.0)
+            {
+                _raiseSuppressed++;
+                return true;
+            }
+            string merged = _raiseSuppressed > 0 ? $" 合并{_raiseSuppressed + 1}次" : "";
             Diagnostics.Info("chip",
                 $"被任务栏压住 {buried} 枚 → 已复位 来源={source} " +
-                $"耗时={(elapsed >= 0 ? $"{elapsed:0}ms" : "(非事件触发)")}");
+                $"耗时={(elapsed >= 0 ? $"{elapsed:0}ms" : "(非事件触发)")}{merged}");
+            _lastRaiseLogAt = now;
+            _raiseSuppressed = 0;
             return true;
         }
         catch (Exception ex)
