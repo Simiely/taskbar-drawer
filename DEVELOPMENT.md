@@ -47,7 +47,7 @@
 
 - `%LOCALAPPDATA%\TaskbarDrawer\settings.json`、`saved-groups.json`、`recovery.json`、`logs\`
 - `--probe`：确认候选窗口集合（判断「为什么这个窗口没被收进去」）
-- `dotnet test tests/TaskbarDrawer.Tests`：规则引擎、状态机、身份配对等回归测试（当前 282/282）
+- `dotnet test tests/TaskbarDrawer.Tests`：规则引擎、状态机、身份配对等回归测试（当前 285/285）
 - 面板「场景」区块：点整行收起 / 展开；「关闭窗口」真关；「详情」在面板旁打开侧窗，移除 / 追加立即同步运行时组
 - 发布：`pwsh tools/release.ps1` 构建 / 测试 / 打包；刻意保持框架依赖，zip 约 260 KB，完整步骤见 [交接](docs/handoff.md)
 

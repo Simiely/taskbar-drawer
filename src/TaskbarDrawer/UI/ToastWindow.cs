@@ -130,14 +130,10 @@ public sealed class ToastWindow : Window
         // 按「操作发生的那块屏」定位，并用这块屏自己的 DPI 换算：
         // 用 SystemParameters.WorkArea 永远是主屏，副屏上什么都看不到。
         string device = monitorDevice ?? NativeMethods.MonitorDeviceOfCursor();
-        if (NativeMethods.TryGetMonitorOfDevice(device, out var monitor))
+        if (ScreenPlacement.TryWorkAreaOfDevice(device, out var area))
         {
-            double scale = NativeMethods.DpiOfDevice(monitor.szDevice) / 96.0;
-            double left = monitor.rcWork.Left / scale;
-            double areaWidth = monitor.rcWork.Width / scale;
-            double bottom = monitor.rcWork.Bottom / scale;
-            Left = left + (areaWidth - width) / 2;
-            Top = bottom - height - 84;
+            Left = area.Left + (area.Width - width) / 2;
+            Top = area.Bottom - height - 84;
             return;
         }
 

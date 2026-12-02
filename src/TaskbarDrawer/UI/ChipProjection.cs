@@ -1,8 +1,38 @@
 #nullable enable
 
+using System.Text;
 using TaskbarDrawer.Core;
 
 namespace TaskbarDrawer.UI;
+
+/// <summary>
+/// 界面状态签名：把「会决定画面重不重建」的字段拼成一段字符串。
+/// 面板场景列表 / 胶囊 / 托盘菜单 / 场景编辑器各自有不同的比较字段，
+/// 但拼法一致：值用「|」分隔，每个条目用「;」收尾，null 记作 -。
+/// 抽到这里是为了四处签名行为一致，避免一处改了分隔符另一处还按旧格式比较。
+/// </summary>
+public static class StateSignature
+{
+    /// <summary>连续追加一段值；前后不用手动加分隔符。</summary>
+    public static string Join(string[] values)
+        => values == null ? "" : string.Join('|', values.Select(Normalize));
+
+    /// <summary>多个条目拼成一个签名（每条内部已用 Join 拼好）。</summary>
+    public static string Concat(IEnumerable<string> entries)
+    {
+        var builder = new StringBuilder();
+        if (entries != null)
+        {
+            foreach (string entry in entries)
+                builder.Append(Normalize(entry)).Append(';');
+        }
+        return builder.ToString();
+    }
+
+    /// <summary>null / 空串统一记作 -，避免 null 与空串产生歧义。</summary>
+    public static string Normalize(string? value)
+        => string.IsNullOrEmpty(value) ? "-" : value;
+}
 
 /// <summary>
 /// 胶囊与面板的只读投影：把运行时组 / 场景摘要变成界面文案。
@@ -62,13 +92,23 @@ public static class ChipProjection
         return chips;
     }
 
+    /// <summary>硬截断（不加省略号）：竖排胶囊只有 3 个字宽。</summary>
+    public static string Clip(string? text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        if (maxLength < 1) maxLength = 1;
+        return text.Length > maxLength ? text[..maxLength] : text;
+    }
+
+    /// <summary>超过 maxLength 个字就加省略号；空值原样返回。</summary>
+    public static string Ellipsis(string? text, int maxLength)
+        => string.IsNullOrEmpty(text) || text.Length <= maxLength
+            ? text ?? ""
+            : Clip(text, maxLength) + "…";
+
     /// <summary>胶囊 / 面板上的名字：超过 maxLength 个字就省略。</summary>
     public static string ShortName(string name, int maxLength = 10)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return "场景";
-        if (maxLength < 1) maxLength = 1;
-        return name.Length > maxLength ? name[..maxLength] + "…" : name;
-    }
+        => string.IsNullOrWhiteSpace(name) ? "场景" : Ellipsis(name, Math.Max(1, maxLength));
 
     public static string RuntimeTooltip(StashGroupSummary group)
     {
@@ -78,7 +118,7 @@ public static class ChipProjection
 
         var lines = new List<string> { head };
         foreach (string title in group.Titles.Take(3))
-            lines.Add(title.Length > 26 ? title[..26] + "…" : title);
+            lines.Add(Ellipsis(title, 26));
         if (group.Count > 3) lines.Add("…");
         lines.Add(group.Expanded ? "左键收起 · 右键管理" : "左键展开 · 右键管理");
         return string.Join("\n", lines);
@@ -90,7 +130,7 @@ public static class ChipProjection
         foreach (string title in group.Titles.Take(3))
         {
             string text = title ?? "";
-            lines.Add(text.Length > 26 ? text[..26] + "…" : text);
+            lines.Add(Ellipsis(text, 26));
         }
         if (group.Count > 3) lines.Add("…");
         lines.Add("左键打开并还原窗口位置 · 右键管理");

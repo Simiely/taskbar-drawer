@@ -672,34 +672,25 @@ public sealed class SceneEditorWindow : Window
     private static string Signature(
         SavedGroupDetail detail, int runningGroupId, IReadOnlyList<AppendableWindowItem> appendable)
     {
-        var builder = new StringBuilder();
-        builder.Append(detail.Id).Append('|').Append(detail.Name).Append('|')
-            .Append(BadgeKey(detail.Badge)).Append('|')
-            .Append(runningGroupId).Append('|');
-
-        foreach (var window in detail.Windows)
+        var windows = detail.Windows.Select(window => StateSignature.Join(new[]
         {
-            builder.Append(window.Index).Append(':')
-                .Append(window.Title).Append(':')
-                .Append(window.ProcessName).Append(':')
-                .Append(window.ExePath).Append(':')
-                .Append(window.Maximized).Append(';');
-        }
-
-        builder.Append('|');
-        if (appendable != null)
-        {
-            foreach (var window in appendable)
+            window.Index.ToString(), window.Title, window.ProcessName,
+            window.ExePath, window.Maximized.ToString()
+        }));
+        var extras = (appendable ?? Array.Empty<AppendableWindowItem>()).Select(window =>
+            StateSignature.Join(new[]
             {
-                builder.Append(window.Handle).Append(':')
-                    .Append(window.Title).Append(':')
-                    .Append(window.ProcessName).Append(':')
-                    .Append(window.Minimized).Append(':')
-                    .Append(window.InScene).Append(':')
-                    .Append(window.InOtherScene).Append(';');
-            }
-        }
-        return builder.ToString();
+                window.Handle.ToString(), window.Title, window.ProcessName,
+                window.Minimized.ToString(), window.InScene.ToString(), window.InOtherScene.ToString()
+            }));
+
+        return StateSignature.Join(new[]
+               {
+                   detail.Id.ToString(), detail.Name, BadgeKey(detail.Badge),
+                   runningGroupId.ToString()
+               })
+               + "#" + StateSignature.Concat(windows)
+               + "#" + StateSignature.Concat(extras);
     }
 
     /// <summary>标识参与数据签名：改颜色 / 数字 / 位置也要触发重绘。</summary>

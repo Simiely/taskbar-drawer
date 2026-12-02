@@ -12,7 +12,8 @@
 - 复核「两套窗口准入」：`WindowStash.Capture` 只做快照校验，调用方已先过 `ExclusionReason`，不构成重复准入；补注释说明后保留现状
 - 热键合法性本就由 `HotkeyManager` 注册结果统一判定，无重复规则，不做额外抽象
 - **Wave C（部分）**：网卡菜单 / 摘要文案收敛到 `NetworkInterfacePresentation`——默认路由标记、默认 / 未连接后缀、离线破折号、选中项失效回退自动，面板只负责摆放；新增 9 项用例
-- C2（ScreenPlacement）/ C3（场景签名、省略工具）评估后暂缓：现有面板 / 浮窗已按目标屏 DPI 换算，几处签名的输入输出各不相同，硬合并反而增加出错面
+- **C2**：抽 `UI/ScreenPlacement`——面板 / Toast / 排除窗口统一按「目标屏」DPI 取工作区并夹取，换分辨率或拔掉副屏后不会再落回主屏或屏幕外
+- **C3**：省略规则收敛到 `ChipProjection.Clip / Ellipsis`（竖排硬截断 3 字、tooltip 26 字加省略号）；四处界面签名统一用 `StateSignature`（`|` 分隔、`;` 收尾、空值记 `-`），新增 3 项用例
 
 ## 1.22.0 — 2026-12-02
 

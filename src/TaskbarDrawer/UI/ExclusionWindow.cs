@@ -331,13 +331,10 @@ public sealed class ExclusionWindow : Window
 
         double workTop = double.NaN;
         double workBottom = double.NaN;
-        IntPtr hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd != IntPtr.Zero && NativeMethods.GetWindowRect(hwnd, out var rect) &&
-            NativeMethods.TryGetMonitorOfRect(rect, out var monitor))
+        if (ScreenPlacement.TryWorkAreaOfWindow(this, out var work))
         {
-            double scale = NativeMethods.DpiOfDevice(monitor.szDevice) / 96.0;
-            workTop = monitor.rcWork.Top / scale;
-            workBottom = monitor.rcWork.Bottom / scale;
+            workTop = work.Top;
+            workBottom = work.Bottom;
         }
 
         double limit = double.IsNaN(workTop)

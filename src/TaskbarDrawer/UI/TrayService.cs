@@ -292,22 +292,13 @@ public sealed class TrayService : IDisposable
 
     /// <summary>场景菜单的稳定签名：名字 / 数量 / 展开态 / 标识没变就不重建。</summary>
     private static string SignatureOf(IReadOnlyList<StashGroupSummary> groups)
-    {
-        var builder = new StringBuilder();
-        builder.Append(groups.Count).Append('|');
-        foreach (var group in groups)
-        {
-            builder.Append(group.Id).Append('|')
-                .Append(group.Count).Append('|')
-                .Append(group.Expanded).Append('|')
-                .Append(group.SavedId).Append('|')
-                .Append(group.Name).Append('|')
-                .Append(group.Badge?.Color).Append('|')
-                .Append(group.Badge?.Number).Append('|')
-                .Append(group.Badge?.Right).Append(';');
-        }
-        return builder.ToString();
-    }
+        => StateSignature.Join(new[] { groups.Count.ToString() }) + "#" +
+           StateSignature.Concat(groups.Select(group => StateSignature.Join(new[]
+           {
+               group.Id.ToString(), group.Count.ToString(), group.Expanded.ToString(),
+               group.SavedId.ToString(), group.Name,
+               group.Badge?.Color, group.Badge?.Number.ToString(), group.Badge?.Right.ToString()
+           })));
 
     /// <summary>同步单窗口模式：勾选状态 + 托盘图标（普通 / 带「1」角标）。</summary>
     public void SetSingleWindowChecked(bool value)

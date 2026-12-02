@@ -460,25 +460,13 @@ public sealed class TaskbarChipLayer : IDisposable
 
     /// <summary>胶囊内容的稳定签名：只比较会影响画面的字段，避免每次刷新都全量重排。</summary>
     private static string SignatureOf(IReadOnlyList<ChipEntry> entries)
-    {
-        var builder = new StringBuilder();
-        builder.Append(entries.Count).Append('|');
-        foreach (var entry in entries)
-        {
-            builder.Append(entry.Text).Append('|')
-                .Append(entry.Tooltip).Append('|')
-                .Append(entry.Highlight).Append('|')
-                .Append(entry.Dormant).Append('|')
-                .Append(entry.GroupId).Append('|')
-                .Append(entry.SavedId).Append('|')
-                .Append(entry.Count).Append('|')
-                .Append(entry.Name).Append('|')
-                .Append(entry.Badge?.Color).Append('|')
-                .Append(entry.Badge?.Number).Append('|')
-                .Append(entry.Badge?.Right).Append(';');
-        }
-        return builder.ToString();
-    }
+        => StateSignature.Join(new[] { entries.Count.ToString() }) + "#" +
+           StateSignature.Concat(entries.Select(entry => StateSignature.Join(new[]
+           {
+               entry.Text, entry.Tooltip, entry.Highlight.ToString(), entry.Dormant.ToString(),
+               entry.GroupId.ToString(), entry.SavedId.ToString(), entry.Count.ToString(), entry.Name,
+               entry.Badge?.Color, entry.Badge?.Number.ToString(), entry.Badge?.Right.ToString()
+           })));
 
     private ChipSlot SlotAt(int index)
     {
@@ -711,7 +699,7 @@ public sealed class TaskbarChipLayer : IDisposable
 
             int gap = first ? EdgeOffsetPx : GapPx;
             // 竖排固定两行（标识 + 3 字名字），完整名字在 tooltip 里。
-            slot.Window.SetLayout(vertical, vertical ? Shorten(slot.Text, 3) : null);
+            slot.Window.SetLayout(vertical, vertical ? ChipProjection.Clip(slot.Text, 3) : null);
             int widthPx = vertical
                 ? Math.Max(MinChipWidthPx, bar.Width - 8)
                 : WidthFor(slot.Text, bar.Height, slot.Badge != null);
@@ -779,10 +767,6 @@ public sealed class TaskbarChipLayer : IDisposable
 
     private static bool Same(in NativeMethods.RECT a, in NativeMethods.RECT b)
         => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
-
-    /// <summary>竖排两行样式的名字只留 3 个字，完整名字在 tooltip 里。</summary>
-    private static string Shorten(string text, int max)
-        => string.IsNullOrEmpty(text) || text.Length <= max ? text : text[..max];
 
     /// <summary>竖排监控条高度：每项一行（字号 10，行距 14），上下各留 4 px。</summary>
     internal static int VerticalStatsHeight(string text)

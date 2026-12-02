@@ -237,34 +237,23 @@ public sealed class MainPanelWindow : Window
         IReadOnlyList<SavedGroupSummary> dormant,
         int total)
     {
-        var builder = new StringBuilder();
-        builder.Append(total).Append('|').Append(running.Count).Append('|');
-        foreach (var group in running)
+        var groups = running.Select(group => StateSignature.Join(new[]
         {
-            builder.Append(group.Id).Append('|')
-                .Append(group.CreatedAt.Ticks).Append('|')
-                .Append(group.Count).Append('|')
-                .Append(group.Expanded).Append('|')
-                .Append(group.SavedId).Append('|')
-                .Append(group.Name).Append('|')
-                .Append(group.Badge?.Color).Append('|')
-                .Append(group.Badge?.Number).Append('|')
-                .Append(group.Badge?.Right).Append('|')
-                .Append(string.Join("/", group.Titles)).Append(';');
-        }
+            group.Id.ToString(), group.CreatedAt.Ticks.ToString(), group.Count.ToString(),
+            group.Expanded.ToString(), group.SavedId.ToString(), group.Name,
+            group.Badge?.Color, group.Badge?.Number.ToString(), group.Badge?.Right.ToString(),
+            string.Join("/", group.Titles)
+        }));
+        var saved = dormant.Select(group => StateSignature.Join(new[]
+        {
+            group.Id.ToString(), group.Name, group.Count.ToString(),
+            group.Badge?.Color, group.Badge?.Number.ToString(), group.Badge?.Right.ToString(),
+            string.Join("/", group.Titles)
+        }));
 
-        builder.Append('|').Append(dormant.Count).Append('|');
-        foreach (var group in dormant)
-        {
-            builder.Append(group.Id).Append('|')
-                .Append(group.Name).Append('|')
-                .Append(group.Count).Append('|')
-                .Append(group.Badge?.Color).Append('|')
-                .Append(group.Badge?.Number).Append('|')
-                .Append(group.Badge?.Right).Append('|')
-                .Append(string.Join("/", group.Titles)).Append(';');
-        }
-        return builder.ToString();
+        return StateSignature.Join(new[] { total.ToString(), running.Count.ToString() })
+               + "#" + StateSignature.Concat(groups)
+               + "#" + StateSignature.Concat(saved);
     }
 
     /// <summary>
@@ -376,31 +365,19 @@ public sealed class MainPanelWindow : Window
     private void ClampToWorkArea()
     {
         double height = ActualHeight > 0 ? ActualHeight : EstimatedHeight;
+        if (!ScreenPlacement.TryWorkAreaOfWindow(this, out var work)) return;
 
-        // 用面板真实的物理矩形找所在显示器：DIP 坐标跨不同 DPI 的屏幕没有统一比例，
-        // 先用面板自己的缩放把 DIP 换成物理，再取那块屏的 DPI 换回来，才能得到正确答案。
-        IntPtr hwnd = new WindowInteropHelper(this).Handle;
-        NativeMethods.MONITORINFOEX monitor;
-        if (hwnd != IntPtr.Zero && NativeMethods.GetWindowRect(hwnd, out var rect))
-        {
-            if (!NativeMethods.TryGetMonitorOfRect(rect, out monitor)) return;
-        }
-        else if (!NativeMethods.TryGetMonitorOfPoint(CursorPoint(), out monitor)) return;
-
-        Rect work = ToDip(monitor.rcWork, NativeMethods.DpiOfDevice(monitor.szDevice) / 96.0);
-        Left = Math.Min(Math.Max(Left, work.Left + 8), Math.Max(work.Left + 8, work.Right - Width - 12));
-        Top = Math.Min(Math.Max(Top, work.Top + 8), Math.Max(work.Top + 8, work.Bottom - height - 12));
+        Point clamped = ScreenPlacement.Clamp(work, Left, Top, Width, height);
+        Left = clamped.X;
+        Top = clamped.Y;
     }
 
     private void PositionCorner()
     {
         // 跟着鼠标所在的显示器走：多屏下点哪块屏的托盘 / 胶囊，面板就出现在哪块屏，
         // 不再永远贴主屏右下角（副屏用户会以为面板「跑到别处去了」）。
-        if (!NativeMethods.TryGetMonitorOfPoint(CursorPoint(), out var monitor)) return;
+        if (!ScreenPlacement.TryWorkAreaOfCursor(out var work)) return;
 
-        // 换算必须用「目标屏」的 DPI：首次弹出时面板还在主屏，
-        // 拿主屏缩放去换算副屏工作区会让面板整体偏移，甚至落到屏幕外。
-        Rect work = ToDip(monitor.rcWork, NativeMethods.DpiOfDevice(monitor.szDevice) / 96.0);
         double height = ActualHeight > 0 ? ActualHeight : EstimatedHeight;
         Left = Math.Max(work.Left + 8, work.Right - Width - 12);
         Top = Math.Max(work.Top + 8, work.Bottom - height - 12);
@@ -413,34 +390,16 @@ public sealed class MainPanelWindow : Window
     /// <param name="preferCursor">true = 用鼠标所在屏（首次弹出 / 面板还没定位）；false = 用窗口当前所在屏。</param>
     private bool ApplyMonitorSizing(bool preferCursor)
     {
-        NativeMethods.MONITORINFOEX monitor;
-        if (preferCursor)
-        {
-            if (!NativeMethods.TryGetMonitorOfPoint(CursorPoint(), out monitor)) return false;
-        }
-        else
-        {
-            IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero || !NativeMethods.GetWindowRect(hwnd, out var rect) ||
-                !NativeMethods.TryGetMonitorOfRect(rect, out monitor))
-                return false;
-        }
+        bool found = preferCursor
+            ? ScreenPlacement.TryWorkAreaOfCursor(out var work)
+            : ScreenPlacement.TryWorkAreaOfWindow(this, out work);
+        if (!found) return false;
 
-        double workHeight = monitor.rcWork.Height / (NativeMethods.DpiOfDevice(monitor.szDevice) / 96.0);
+        double workHeight = work.Height;
         if (_rootScroll != null) _rootScroll.MaxHeight = Math.Max(320, workHeight - 40);
         if (_sceneScroll != null) _sceneScroll.MaxHeight = Math.Max(180, workHeight * 0.45);
         return true;
     }
-
-    private static NativeMethods.POINT CursorPoint()
-    {
-        System.Drawing.Point cursor = Forms.Cursor.Position;
-        return new NativeMethods.POINT { X = cursor.X, Y = cursor.Y };
-    }
-
-    /// <summary>物理像素矩形 → DIP 矩形。</summary>
-    private static Rect ToDip(NativeMethods.RECT area, double scale)
-        => new(area.Left / scale, area.Top / scale, area.Width / scale, area.Height / scale);
 
     protected override void OnSourceInitialized(EventArgs e)
     {
