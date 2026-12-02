@@ -99,9 +99,9 @@ public class ChipProjectionTests
     }
 
     [Fact]
-    public void ShortName_超过六个字截断()
+    public void ShortName_超过十个字截断()
     {
-        Assert.Equal("一二三四五六…", ChipProjection.ShortName("一二三四五六七"));
+        Assert.Equal("一二三四五六七八九十…", ChipProjection.ShortName("一二三四五六七八九十一"));
         Assert.Equal("场景", ChipProjection.ShortName(" "));
         Assert.Equal("工作", ChipProjection.ShortName("工作"));
     }

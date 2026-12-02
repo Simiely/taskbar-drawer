@@ -18,6 +18,9 @@ namespace TaskbarDrawer.UI;
 /// </summary>
 public sealed class TaskbarChipWindow : Window
 {
+    /// <summary>胶囊文字字号（DIP）；宽度估算与渲染共用，避免两处漂移。</summary>
+    internal const double TextFontSize = 11.5;
+
     private static readonly SolidColorBrush NormalBackground = Brushes.Transparent;
     private static readonly SolidColorBrush NormalHover = Theme.Frozen(0x2E, 0xFF, 0xFF, 0xFF);
     private static readonly SolidColorBrush ExpandedBackground = Theme.Frozen(0x1A, 0xFF, 0xFF, 0xFF);
@@ -59,7 +62,7 @@ public sealed class TaskbarChipWindow : Window
             Text = "",
             Foreground = Theme.TextPrimary,
             FontFamily = Ui.Font,
-            FontSize = 11.5,
+            FontSize = TextFontSize,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextAlignment = TextAlignment.Center,

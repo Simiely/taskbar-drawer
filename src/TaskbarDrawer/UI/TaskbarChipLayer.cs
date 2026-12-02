@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Text;
+using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using TaskbarDrawer.Core;
 using TaskbarDrawer.Interop;
@@ -585,7 +588,7 @@ public sealed class TaskbarChipLayer : IDisposable
             else
             {
                 heightPx = Math.Max(20, bar.Height - 12);
-                widthPx = WidthFor(slot.Text, heightPx, slot.Badge != null);
+                widthPx = WidthFor(slot.Text, bar.Height, slot.Badge != null);
                 x = anchor.Left - gap - widthPx;
                 y = bar.Top + (bar.Height - heightPx) / 2;
                 if (x < bar.Left + 4)
@@ -658,12 +661,26 @@ public sealed class TaskbarChipLayer : IDisposable
     private static bool Same(in NativeMethods.RECT a, in NativeMethods.RECT b)
         => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
 
-    /// <summary>宽度随文字长度增长，按任务栏高度等比缩放；带场景标识时再加一枚圆点的宽度。</summary>
-    private static int WidthFor(string text, int heightPx, bool hasBadge = false)
+    /// <summary>
+    /// 按实际文字宽度排胶囊：西文按 8 px/字、中文按 11–12 px/字，固定系数必截。
+    /// 任务栏高度按 48 DIP 基准折算 DPI（小图标栏也至少按 100% 算，宁可略宽）。
+    /// </summary>
+    private static int WidthFor(string text, int barHeightPx, bool hasBadge = false)
     {
-        int length = text?.Length ?? 0;
-        double scaled = (18 + length * 8 + (hasBadge ? 19 : 0)) * heightPx / 28.0;
-        return Math.Max(MinChipWidthPx, (int)Math.Round(scaled));
+        double textDip = MeasureTextWidth(text);
+        double neededDip = 16 + textDip + (hasBadge ? 19 : 0);
+        double scale = Math.Max(1.0, barHeightPx / 48.0);
+        return Math.Max(MinChipWidthPx, (int)Math.Round(neededDip * scale));
+    }
+
+    private static double MeasureTextWidth(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        var typeface = new Typeface(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        var formatted = new FormattedText(
+            text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            typeface, TaskbarChipWindow.TextFontSize, Brushes.Black, 1.0);
+        return formatted.WidthIncludingTrailingWhitespace;
     }
 
     /// <summary>

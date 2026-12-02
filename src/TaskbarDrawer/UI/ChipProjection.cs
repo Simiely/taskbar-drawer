@@ -63,7 +63,7 @@ public static class ChipProjection
     }
 
     /// <summary>胶囊 / 面板上的名字：超过 maxLength 个字就省略。</summary>
-    public static string ShortName(string name, int maxLength = 6)
+    public static string ShortName(string name, int maxLength = 10)
     {
         if (string.IsNullOrWhiteSpace(name)) return "场景";
         if (maxLength < 1) maxLength = 1;
