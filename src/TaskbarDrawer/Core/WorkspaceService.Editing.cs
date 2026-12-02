@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TaskbarDrawer.Core;
 
 /// <summary>
@@ -65,13 +67,18 @@ public sealed partial class WorkspaceService
         return new SceneAppendResult { Ok = true, Added = added };
     }
 
-    /// <summary>自动命名：取最小的未被占用的「场景 N」，删除场景后编号可以复用。</summary>
-    private string NextSceneName()
+    /// <summary>自动命名：取最小的未被占用的数字名（1、2、3…），删除场景后编号可以复用。</summary>
+    private string NextSceneName() => NextNumericName(_groups.Select(g => g.Name));
+
+    /// <summary>纯规则版：注入已用名字便于单测。</summary>
+    internal static string NextNumericName(IEnumerable<string> usedNames)
     {
+        var used = new HashSet<string>(
+            usedNames.Where(n => !string.IsNullOrEmpty(n)), StringComparer.Ordinal);
         for (int index = 1; ; index++)
         {
-            string candidate = $"场景 {index}";
-            if (_groups.All(g => g.Name != candidate)) return candidate;
+            string candidate = index.ToString(CultureInfo.InvariantCulture);
+            if (!used.Contains(candidate)) return candidate;
         }
     }
 
