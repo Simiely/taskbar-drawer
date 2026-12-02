@@ -94,6 +94,9 @@ public sealed partial class AppShell : IDisposable
         RegisterHotkeys();
         WirePanel();
 
+        // 运行时组只在内存里：重启后先把已经开着的场景窗口认回来，再启动单窗口模式。
+        // 否则同场景的窗口会被当成「别的窗口」最小化（实机日志 12:34:30）。
+        Safe("scene.reclaimVisible", () => _scenes.ReclaimVisibleScenes());
         _single.Start();
         SetSingleWindowMode(_settings.SingleWindowMode, persist: false);
 

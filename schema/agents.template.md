@@ -41,6 +41,7 @@
 22. **网速只统计一块网卡（1.19.0 / 1.20.0）**：默认路由用 `GetBestInterface(0x08080808)` 识别（8.8.8.8 的网络字节序刚好对称），累计字节用 `NetworkInterface.GetIPStatistics()`（64 位，包含该接口全部流量）。枚举时排除 Loopback / Tunnel，以及 `!IsUp && IPv4Index == 0` 的 WFP 影子接口——不排除会把同一个适配器列出五六次（「以太网-WFP Native MAC Layer…」）。选择规则在 `Core/NetworkInterfaceRules.Pick`：手动 ID 存在时优先（未连接也保持选择，断开期间网速为 0，连上后继续统计）→ 默认路由 Index → 在线网卡累计流量最大；**网卡 ID 变化时必须重建网速基线**，不能拿两块网卡的累计值相减。面板菜单每秒刷新时只更新右侧速度文字，不要重建按钮行，否则鼠标按下到抬起之间控件被换掉，点击会丢。
 23. **Win11 托盘图标固定（1.19.0）**：`HKCU\Control Panel\NotifyIconSettings` 下每个托盘图标一个子键，按 `ExecutablePath` 精确匹配当前 exe 后写 `IsPromoted=1`（DWORD）即「始终显示」。Explorer 的条目在 NotifyIcon 创建后延迟出现，启动后按 700 ms × 10 次重试；只改自己的条目、不重启 Explorer，失败只记一行日志。验证写路径可用合成的 `ExecutablePath` 条目，别拿真实程序条目做实验。
 24. **竖排胶囊 / 监控定稿（1.19.0 / 1.19.1）**：竖排固定两行（标识 + 最多 3 字名字，完整名字在 tooltip），`VerticalChipStyle` 与 badgeOnly 分支已删除，不要再引入样式开关；监控条横排单行分段、竖排「左标签 + 右数值」两列；CPU / 内存 ≥ `SystemMetricsMath.AlertPercent`（80%）时整项红色，网速不告警。阈值只放在 Core，别在 UI 再写一份。
+25. **场景重启后的认领（1.20.3）**：`StashAllService` 的运行时组只在内存里，重启后是空的。启动时必须按 `saved-groups.json` 逐个场景认领桌面上已经开着的可见窗口（`SceneService.ReclaimVisibleScenes`），否则单窗口模式会把同场景的窗口当成「别的窗口」最小化、胶囊还会误显示为已收起。认领只接入运行时组，不移动、不隐藏，位置按当前窗口记录；已经有运行时组的场景交给 `TryReattach` / `ReclaimVisible`，不要重复认领。
 
 ## 约定
 

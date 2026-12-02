@@ -100,6 +100,42 @@ public sealed class SceneService
     }
 
     /// <summary>
+    /// 启动时把桌面上已经开着、属于已保存场景的窗口认回运行时组。
+    /// 运行时组只在内存里：程序重启后组是空的，不认领的话单窗口模式会把同场景的窗口
+    /// 当成「别的窗口」最小化，胶囊也会误显示成已收起。只接入，不移动、不隐藏。
+    /// </summary>
+    public int ReclaimVisibleScenes()
+    {
+        _stash.Prune();
+        int adopted = 0;
+        foreach (var summary in _workspace.Summaries())
+        {
+            var saved = _workspace.Find(summary.Id);
+            if (saved == null || saved.Windows.Count == 0) continue;
+            // 已经有运行时组就交给 TryReattach / ReclaimVisible；这里只补重启后组为空的场景。
+            if (_stash.GroupIdOfSaved(saved.Id) != 0) continue;
+
+            var missing = saved.Windows.ToList();
+            string screen = _workspace.MonitorOfSaved(saved);
+            foreach (var window in WindowEnumerator.Enumerate(includeMinimized: false))
+            {
+                if (_stash.GroupIdOf(window.Handle) != 0) continue;
+                int index = MatchMissing(missing, window.Handle);
+                if (index < 0) continue;
+                string title = missing[index].Title;
+                if (!_stash.Adopt(window.Handle, saved.Id, saved.Name, saved.Badge, screen)) continue;
+                missing.RemoveAt(index);
+                adopted++;
+                Diagnostics.Info("scene",
+                    $"启动认回场景窗口 scene={saved.Id}「{saved.Name}」 " +
+                    $"hwnd=0x{window.Handle.ToInt64():X} 「{title}」");
+                if (missing.Count == 0) break;
+            }
+        }
+        return adopted;
+    }
+
+    /// <summary>
     /// 快照里没有对应运行成员的项。收起中的成员也算「还开着」——
     /// 判断的是「这个程序在不在组里」，不是「窗口现在可不可见」。
     /// </summary>
@@ -118,21 +154,7 @@ public sealed class SceneService
     /// </summary>
     private int AdoptInto(StashGroupSummary summary, List<SavedWindow> missing, IntPtr hwnd)
     {
-        if (WindowEnumerator.ExclusionReason(hwnd) != null) return -1;
-
-        var snapshot = _stash.CaptureSnapshot(hwnd);
-        if (snapshot == null || string.IsNullOrWhiteSpace(snapshot.ProcessPath)) return -1;
-
-        var candidate = new SceneReattach.Candidate
-        {
-            Handle = hwnd,
-            Title = snapshot.Title,
-            ClassName = NativeMethods.ClassName(hwnd),
-            ProcessPath = snapshot.ProcessPath,
-            Rect = snapshot.Placement.rcNormalPosition
-        };
-
-        int index = SceneReattach.Match(missing, candidate);
+        int index = MatchMissing(missing, hwnd);
         if (index < 0) return -1;
 
         var target = missing[index];
@@ -146,6 +168,25 @@ public sealed class SceneService
             $"自动认回重新打开的程序 group={summary.Id}「{summary.Name}」 hwnd=0x{hwnd.ToInt64():X} " +
             $"「{target.Title}」 rect={target.Left},{target.Top},{target.Left + target.Width},{target.Top + target.Height}");
         return index;
+    }
+
+    /// <summary>把窗口和快照里缺的成员做匹配；命中返回下标，-1 表示不属于这个场景。</summary>
+    private int MatchMissing(List<SavedWindow> missing, IntPtr hwnd)
+    {
+        if (WindowEnumerator.ExclusionReason(hwnd) != null) return -1;
+
+        var snapshot = _stash.CaptureSnapshot(hwnd);
+        if (snapshot == null || string.IsNullOrWhiteSpace(snapshot.ProcessPath)) return -1;
+
+        var candidate = new SceneReattach.Candidate
+        {
+            Handle = hwnd,
+            Title = snapshot.Title,
+            ClassName = NativeMethods.ClassName(hwnd),
+            ProcessPath = snapshot.ProcessPath,
+            Rect = snapshot.Placement.rcNormalPosition
+        };
+        return SceneReattach.Match(missing, candidate);
     }
 
     /// <summary>
