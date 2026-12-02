@@ -160,6 +160,40 @@ public class SystemMetricsTests
         Assert.Null(NetworkInterfaceRules.Pick(samples, 0, ""));
     }
 
+    [Fact]
+    public void SpeedTracker_第一次采样为0_第二次按时间差计算()
+    {
+        var tracker = new NetworkSpeedTracker();
+        var nic = Sample("nic-1", true, 12, 0, 0, "以太网");
+        var now = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+
+        var first = tracker.Sample(new[] { nic }, now);
+        Assert.Equal(0, first[0].DownBytesPerSecond);
+
+        now = now.AddSeconds(2);
+        nic = nic with { Received = 8192, Sent = 4096 };
+        var second = tracker.Sample(new[] { nic }, now);
+        Assert.Equal(4096, second[0].DownBytesPerSecond, 3);
+        Assert.Equal(2048, second[0].UpBytesPerSecond, 3);
+    }
+
+    [Fact]
+    public void SpeedTracker_网卡消失后重新出现时重建基线()
+    {
+        var tracker = new NetworkSpeedTracker();
+        var nic = Sample("nic-1", true, 12, 0, 0, "以太网");
+        var now = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+        tracker.Sample(new[] { nic }, now);
+
+        now = now.AddSeconds(1);
+        tracker.Sample(Array.Empty<NetworkInterfaceSample>(), now);
+
+        now = now.AddSeconds(1);
+        nic = nic with { Received = 9000 };
+        var again = tracker.Sample(new[] { nic }, now);
+        Assert.Equal(0, again[0].DownBytesPerSecond);
+    }
+
     private static NetworkInterfaceSample Sample(
         string id, bool up, int index, ulong received = 0, ulong sent = 0, string? name = null)
         => new(id, name ?? id, id, up, index, 1_000_000_000, received, sent);

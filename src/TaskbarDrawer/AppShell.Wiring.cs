@@ -144,8 +144,32 @@ public sealed partial class AppShell
     private void RefreshNetworkInterfaces()
     {
         if (_panel == null || _metricsReader == null) return;
-        _panel.SetNetworkInterfaces(_metricsReader.ReadNetworkInterfaces());
+        var interfaces = _metricsReader.ReadNetworkInterfaces();
+        // 顺便建立瞬时网速基线：用户点「网卡」时菜单里就能看到每秒变化。
+        _networkInterfaceSpeeds.Sample(interfaces, DateTime.UtcNow);
+        _panel.SetNetworkInterfaces(interfaces);
         _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
+    }
+
+    /// <summary>网卡菜单数据：每块网卡的实时上下行 + 哪块是自动选择会用的默认路由。</summary>
+    private IReadOnlyList<NetworkInterfaceChoice> BuildNetworkInterfaceChoices()
+    {
+        if (_metricsReader == null) return Array.Empty<NetworkInterfaceChoice>();
+
+        var interfaces = _metricsReader.ReadNetworkInterfaces();
+        int defaultIndex = interfaces.Count == 0 ? 0 : _metricsReader.ReadDefaultRouteInterfaceIndex();
+        var defaultRoute = NetworkInterfaceRules.Pick(interfaces, defaultIndex, NetworkInterfaceRules.Automatic);
+        var speeds = _networkInterfaceSpeeds.Sample(interfaces, DateTime.UtcNow);
+
+        var choices = new List<NetworkInterfaceChoice>(speeds.Count);
+        foreach (var speed in speeds)
+        {
+            bool isDefault = defaultRoute != null &&
+                string.Equals(speed.Id, defaultRoute.Value.Id, StringComparison.OrdinalIgnoreCase);
+            choices.Add(new NetworkInterfaceChoice(speed.Id, speed.Name, speed.IsUp, isDefault,
+                speed.UpBytesPerSecond, speed.DownBytesPerSecond));
+        }
+        return choices;
     }
 
     private bool MonitorAny => _settings.MonitorCpu || _settings.MonitorMemory || _settings.MonitorNetwork;
@@ -333,6 +357,7 @@ public sealed partial class AppShell
             () => SetMonitorSetting(s => s.MonitorIntervalSeconds = value));
         _panel.NetworkInterfaceRequested += id => Safe("panel.networkInterface",
             () => SetMonitorSetting(s => s.MonitorNetworkInterface = id));
+        _panel.NetworkInterfaceChoicesProvider = BuildNetworkInterfaceChoices;
         _panel.HotkeyChangeRequested += (modifiers, key) => Safe("panel.hotkey", () => ChangeHotkey(modifiers, key));
         _panel.AppIconScaleRequested += value => Safe("panel.appIconSize", () => SetSceneIconSizes(value, null));
         _panel.SceneBadgeScaleRequested += value => Safe("panel.badgeSize", () => SetSceneIconSizes(null, value));

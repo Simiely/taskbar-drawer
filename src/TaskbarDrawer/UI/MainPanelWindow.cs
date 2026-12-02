@@ -1,11 +1,13 @@
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using TaskbarDrawer.Core;
 using TaskbarDrawer.Interop;
 using Forms = System.Windows.Forms;
@@ -37,6 +39,9 @@ public sealed class MainPanelWindow : Window
     private readonly ToggleRow _monitorCompactRow;
     private readonly NavRow _monitorIntervalRow;
     private readonly NavRow _networkInterfaceRow;
+    private readonly Popup _networkInterfacePopup;
+    private readonly StackPanel _networkInterfaceMenu;
+    private readonly DispatcherTimer _networkInterfaceRefreshTimer;
     private int _monitorInterval = 1;
     private string _networkInterfaceId = NetworkInterfaceRules.Automatic;
     private IReadOnlyList<NetworkInterfaceSample> _networkInterfaces = Array.Empty<NetworkInterfaceSample>();
@@ -95,9 +100,44 @@ public sealed class MainPanelWindow : Window
             value => MonitorCompactRequested?.Invoke(value), "panel.monitorCompact");
         _monitorIntervalRow = new NavRow("刷新间隔", CycleMonitorInterval, "panel.monitorInterval");
         _monitorIntervalRow.SetSummary("1 秒");
-        _networkInterfaceRow = new NavRow("网卡", CycleNetworkInterface, "panel.networkInterface");
+        _networkInterfaceRow = new NavRow("网卡", ShowNetworkInterfaceMenu, "panel.networkInterface");
         _networkInterfaceRow.SetSummary("自动");
-        _networkInterfaceRow.Root.ToolTip = "选择网速统计哪块网卡：自动跟随系统默认出口，也可以固定到具体网卡";
+        _networkInterfaceRow.Root.ToolTip = "选择网速统计哪块网卡：弹出菜单里能看到每块网卡的实时上下行，方便判断";
+
+        _networkInterfaceMenu = new StackPanel();
+        _networkInterfacePopup = new Popup
+        {
+            AllowsTransparency = true,
+            StaysOpen = false,
+            PlacementTarget = _networkInterfaceRow.Root,
+            Placement = PlacementMode.Bottom,
+            VerticalOffset = 6,
+            PopupAnimation = PopupAnimation.Fade,
+            Child = new Border
+            {
+                Width = 330,
+                Background = Theme.PanelBackground,
+                BorderBrush = Theme.PanelBorder,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(6),
+                Child = new ScrollViewer
+                {
+                    MaxHeight = 360,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    Content = _networkInterfaceMenu
+                }
+            }
+        };
+        _networkInterfaceRefreshTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _networkInterfaceRefreshTimer.Tick += (_, _) =>
+        {
+            if (_networkInterfacePopup.IsOpen) RebuildNetworkInterfaceMenu();
+        };
+        _networkInterfacePopup.Closed += (_, _) => _networkInterfaceRefreshTimer.Stop();
 
         _stashHotkeyValue = Text("Ctrl+Alt+Shift+D", 11, FontWeights.SemiBold, Theme.TextPrimary);
         _status = Text("", 11, FontWeights.Normal, Theme.TextMuted);
@@ -115,6 +155,7 @@ public sealed class MainPanelWindow : Window
         IsVisibleChanged += (_, e) =>
         {
             if ((bool)e.NewValue) return;
+            _networkInterfacePopup.IsOpen = false;
             if (double.IsNaN(Left) || double.IsNaN(Top)) return;
             SavedPosition = (Left, Top);
             PositionChanged?.Invoke(Left, Top);
@@ -694,15 +735,99 @@ public sealed class MainPanelWindow : Window
         UpdateNetworkInterfaceSummary();
     }
 
-    private void CycleNetworkInterface()
+    /// <summary>打开网卡菜单前取当前各网卡瞬时网速；由 AppShell 注入，面板自己不认识采样器。</summary>
+    public Func<IReadOnlyList<NetworkInterfaceChoice>> NetworkInterfaceChoicesProvider { get; set; }
+
+    private void ShowNetworkInterfaceMenu()
     {
-        var ids = new List<string> { NetworkInterfaceRules.Automatic };
-        ids.AddRange(_networkInterfaces.Select(item => item.Id));
-        int current = ids.FindIndex(id =>
-            string.Equals(id, _networkInterfaceId, StringComparison.OrdinalIgnoreCase));
-        _networkInterfaceId = ids[(current + 1) % ids.Count];
-        UpdateNetworkInterfaceSummary();
-        NetworkInterfaceRequested?.Invoke(_networkInterfaceId);
+        if (_networkInterfacePopup.IsOpen)
+        {
+            _networkInterfacePopup.IsOpen = false;
+            return;
+        }
+
+        RebuildNetworkInterfaceMenu();
+        _networkInterfacePopup.IsOpen = true;
+        _networkInterfaceRefreshTimer.Start();
+    }
+
+    private void RebuildNetworkInterfaceMenu()
+    {
+        var choices = NetworkInterfaceChoicesProvider?.Invoke() ?? Array.Empty<NetworkInterfaceChoice>();
+        NetworkInterfaceChoice? defaultRoute = null;
+        foreach (var choice in choices)
+        {
+            if (!choice.IsDefaultRoute) continue;
+            defaultRoute = choice;
+            break;
+        }
+
+        _networkInterfaceMenu.Children.Clear();
+        _networkInterfaceMenu.Children.Add(BuildNetworkInterfaceRow(
+            NetworkInterfaceRules.Automatic,
+            "自动（跟随默认路由）",
+            defaultRoute?.UpBytesPerSecond ?? 0,
+            defaultRoute?.DownBytesPerSecond ?? 0,
+            online: defaultRoute?.IsUp ?? true,
+            selected: string.IsNullOrEmpty(_networkInterfaceId),
+            "auto"));
+
+        foreach (var choice in choices)
+        {
+            string name = choice.Name;
+            if (choice.IsDefaultRoute) name += " · 默认";
+            if (!choice.IsUp) name += "（未连接）";
+            _networkInterfaceMenu.Children.Add(BuildNetworkInterfaceRow(
+                choice.Id,
+                name,
+                choice.UpBytesPerSecond,
+                choice.DownBytesPerSecond,
+                choice.IsUp,
+                string.Equals(choice.Id, _networkInterfaceId, StringComparison.OrdinalIgnoreCase),
+                choice.Id));
+        }
+    }
+
+    /// <summary>一行网卡：左侧勾选与名称，右侧实时上下行；点整行切换统计目标。</summary>
+    private Button BuildNetworkInterfaceRow(string id, string name, double up, double down,
+        bool online, bool selected, string automationSuffix)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var check = Text(selected ? "✓" : "", 11, FontWeights.SemiBold, Theme.AccentBrush);
+        check.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(check, 0);
+
+        var label = Text(name, 12, FontWeights.Normal, online ? Theme.TextPrimary : Theme.TextMuted);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.Margin = new Thickness(0, 0, 10, 0);
+        Grid.SetColumn(label, 1);
+
+        string speed = online
+            ? $"↑ {SystemMetricsMath.FormatSpeed(up)}  ↓ {SystemMetricsMath.FormatSpeed(down)}"
+            : "—";
+        var value = Text(speed, 11, FontWeights.Normal, Theme.TextMuted);
+        value.VerticalAlignment = VerticalAlignment.Center;
+        value.HorizontalAlignment = HorizontalAlignment.Right;
+        Grid.SetColumn(value, 2);
+
+        grid.Children.Add(check);
+        grid.Children.Add(label);
+        grid.Children.Add(value);
+
+        var button = Ui.CardButton(grid, () =>
+        {
+            _networkInterfaceId = id;
+            UpdateNetworkInterfaceSummary();
+            NetworkInterfaceRequested?.Invoke(id);
+            _networkInterfacePopup.IsOpen = false;
+        }, null, new Thickness(8, 7, 8, 7), $"网卡 {name}");
+        button.Margin = new Thickness(0, 1, 0, 1);
+        return Ui.Id(button, $"panel.networkInterface.{automationSuffix}");
     }
 
     private void UpdateNetworkInterfaceSummary()
@@ -1116,3 +1241,12 @@ public sealed class MainPanelWindow : Window
         public void SetSummary(string summary) => _value.Text = summary;
     }
 }
+
+/// <summary>网卡菜单的一行：名称 + 当前瞬时网速，方便判断该统计哪块网卡。</summary>
+public readonly record struct NetworkInterfaceChoice(
+    string Id,
+    string Name,
+    bool IsUp,
+    bool IsDefaultRoute,
+    double UpBytesPerSecond,
+    double DownBytesPerSecond);

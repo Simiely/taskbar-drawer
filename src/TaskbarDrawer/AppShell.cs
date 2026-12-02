@@ -29,6 +29,7 @@ public sealed partial class AppShell : IDisposable
     private TaskbarChipLayer _chips;
     private SystemMetricsService _metrics;
     private ISystemMetricsReader _metricsReader;
+    private readonly NetworkSpeedTracker _networkInterfaceSpeeds = new();
     private MainPanelWindow _panel;
     private SceneEditorWindow _sceneEditor;
     private string _sceneEditorId;
