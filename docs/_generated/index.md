@@ -40,6 +40,7 @@ related: []
 | 页面 | status | owner | tier | source |
 |---|---|---|---|---|
 | [第 1 轮走查报告](../walkthrough/report-1.md) | active | @simiely | normal | `docs/walkthrough/scenarios.md` |
+| [第 2 轮走查报告（1.17–1.20.3 能力补齐）](../walkthrough/report-2.md) | active | @simiely | normal | `docs/walkthrough/scenarios.md` |
 
 ## Pitfalls
 
@@ -89,4 +90,5 @@ related: []
 | `docs.problems.history-explorer-overflow` | [问题：Explorer 重启后胶囊被压住；6 组以上无法直达](../问题记录/history-explorer-overflow.md) | explanation | pitfall | resolved |
 | `docs.walkthrough.capabilities` | [走查能力清单](../walkthrough/capabilities.md) | reference | note | active |
 | `docs.walkthrough.report1` | [第 1 轮走查报告](../walkthrough/report-1.md) | reference | report | active |
+| `docs.walkthrough.report2` | [第 2 轮走查报告（1.17–1.20.3 能力补齐）](../walkthrough/report-2.md) | reference | report | active |
 | `docs.walkthrough.scenarios` | [走查素材与覆盖矩阵](../walkthrough/scenarios.md) | reference | note | active |

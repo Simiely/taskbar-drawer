@@ -1,7 +1,7 @@
 ---
 id: docs.walkthrough.capabilities
 title: 走查能力清单
-summary: 按 scenario-walkthrough 步骤 1 盘点 taskbar-drawer 的真实能力（C-01…C-22）与入口，作为素材生成的唯一依据。
+summary: 按 scenario-walkthrough 步骤 1 盘点 taskbar-drawer 的真实能力（C-01…C-28）与入口，作为素材生成的唯一依据。
 type: reference
 kind: note
 status: active
@@ -10,7 +10,7 @@ tier: normal
 topics: [development]
 source_type: doc
 source: README.md
-last_reviewed: 2026-11-18
+last_reviewed: 2026-12-02
 related: []
 ---
 # 走查能力清单（步骤 1）
@@ -53,6 +53,12 @@ related: []
 | C-20 | 胶囊贴任务栏 + 被压住自愈 + 溢出菜单 | E-2 | 1.7.1 起事件驱动 |
 | C-21 | 崩溃 / 强杀恢复：`recovery.json` + 失效图标清理 | 启动 | 身份校验 PID + 启动时间 |
 | C-22 | 以管理员身份重启（`--elevated-restart` 等旧实例释放互斥体） | E-3 | 取消 UAC = 保持原实例 |
+| C-23 | 系统监控：CPU / 内存 / 网速显示在胶囊旁，间隔 1 / 2 / 5 秒 | E-4「系统监控」 | 默认全关；CPU / 内存 ≥ 80% 对应项红色，网速不告警 |
+| C-24 | 网卡选择：自动跟随默认路由，或固定到某块网卡；菜单显示每块网卡实时上下行 | E-4「网卡」 | 只统计一块网卡；未连接也能选；网卡被移除才回退自动 |
+| C-25 | 竖排任务栏适配：胶囊两行（标识 + 最多 3 字名字，tooltip 全名），监控「左标签 + 右数值」 | 自动检测 | 已删除「竖排胶囊样式」开关，不再有仅标识分支 |
+| C-26 | 托盘图标固定：启动写 Win11 通知区 `IsPromoted=1`，默认显示、不进 `^` 折叠区 | 启动 | 只改本 exe 条目，不重启 Explorer |
+| C-27 | 场景重启认领：启动时把已开着的场景窗口接回运行时组，单窗口模式不误隐藏 | 启动 | 只认可见窗口；只接入，不移动 / 不隐藏 |
+| C-28 | 排除管理：内置资源管理器 + 添加已打开的应用，单窗口模式对非场景排除项跳过 | E-4「排除管理」 | 属于场景的窗口不受排除影响；规则按 exe 全路径 |
 
 ## 三、硬限制（素材不得假设超出）
 

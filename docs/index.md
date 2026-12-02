@@ -27,9 +27,10 @@ related: []
 
 走查（scenario-walkthrough 方法）：
 
-- [能力清单](walkthrough/capabilities.md) — 真实能力 C-01…C-22 与入口，素材生成的唯一依据
-- [素材与覆盖矩阵](walkthrough/scenarios.md) — 18 条操作链 S-01…S-18 + 矩阵对账
-- [第 1 轮报告](walkthrough/report-1.md) — 13 个问题、已修 11、实机回归步骤
+- [能力清单](walkthrough/capabilities.md) — 真实能力 C-01…C-28 与入口，素材生成的唯一依据
+- [素材与覆盖矩阵](walkthrough/scenarios.md) — 24 条操作链 S-01…S-24 + 矩阵对账
+- [第 1 轮报告](walkthrough/report-1.md) — 13 个问题、已修 12、实机回归步骤
+- [第 2 轮报告](walkthrough/report-2.md) — 1.17–1.20.3 能力补齐与修复复核
 
 设计决策：
 
