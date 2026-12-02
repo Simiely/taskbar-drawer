@@ -291,8 +291,10 @@ def build_index(pages: dict[str, dict], tool_rel: str = "scripts") -> str:
     return "\n".join(lines)
 
 
-def build_pitfall_index(pages: dict[str, dict], tool_rel: str = "scripts") -> str:
+def build_pitfall_index(pages: dict[str, dict], tool_rel: str = "scripts",
+                        metrics: dict | None = None) -> str:
     severity_order = {v: i for i, v in enumerate(("critical", "high", "medium", "low"))}
+    metrics = metrics or {}
     pitfalls = [p for p in pages.values() if p["fm"].get("kind") == "pitfall"]
     active = [p for p in pitfalls if p["fm"].get("status") != "resolved"]
     resolved = [p for p in pitfalls if p["fm"].get("status") == "resolved"]
@@ -302,6 +304,21 @@ def build_pitfall_index(pages: dict[str, dict], tool_rel: str = "scripts") -> st
 
     def cell(value) -> str:
         return str(value).replace("|", "\\|").replace("\n", " ")
+
+    def scope_of(page: dict) -> str:
+        return str(page["fm"].get("scope") or "general")
+
+    def counters(page: dict) -> str:
+        row = metrics.get(str(page["fm"].get("id", "")))
+        if not isinstance(row, dict):
+            return "—"
+        return f"{row.get('exposure', 0)}/{row.get('adopted', 0)}/{row.get('incidents', 0)}"
+
+    def symptom_cell(page: dict) -> str:
+        fm = page["fm"]
+        aliases = fm.get("symptoms") or []
+        base = cell(fm.get("symptom", ""))
+        return f"{base}（+{len(aliases)} 别名）" if aliases else base
 
     lines = [
         "---",
@@ -328,28 +345,26 @@ def build_pitfall_index(pages: dict[str, dict], tool_rel: str = "scripts") -> st
     ]
     if active:
         lines += [
-            "| 严重度 | 坑 | 症状 | 检测 | 适用 | status |",
+            "| 严重度 | 坑 | 症状 | scope | 曝光/采纳/事故 | status |",
             "|---|---|---|---|---|---|",
         ]
         for page in sorted(active, key=sort_key):
             fm = page["fm"]
             link = rel_link("docs/_generated/pitfalls.md", page["rel"])
-            applies = ", ".join(f"`{x}`" for x in (fm.get("applies_to") or []))
             lines.append(
-                f"| {fm.get('severity', '')} | [{page['title']}]({link}) | {cell(fm.get('symptom', ''))} | "
-                f"{cell(fm.get('detect', ''))} | {applies} | {fm.get('status', '')} |"
+                f"| {fm.get('severity', '')} | [{page['title']}]({link}) | {symptom_cell(page)} | "
+                f"`{scope_of(page)}` | {counters(page)} | {fm.get('status', '')} |"
             )
     else:
         lines.append("（无）")
     lines += ["", f"## 已解决（{len(resolved)}）", ""]
     if resolved:
-        lines += ["| 严重度 | 坑 | 症状 | 适用 |", "|---|---|---|---|"]
+        lines += ["| 严重度 | 坑 | 症状 | scope |", "|---|---|---|---|"]
         for page in sorted(resolved, key=sort_key):
             fm = page["fm"]
             link = rel_link("docs/_generated/pitfalls.md", page["rel"])
-            applies = ", ".join(f"`{x}`" for x in (fm.get("applies_to") or []))
             lines.append(
-                f"| {fm.get('severity', '')} | [{page['title']}]({link}) | {cell(fm.get('symptom', ''))} | {applies} |"
+                f"| {fm.get('severity', '')} | [{page['title']}]({link}) | {symptom_cell(page)} | `{scope_of(page)}` |"
             )
     else:
         lines.append("（无）")
@@ -363,6 +378,18 @@ def build_pitfall_index(pages: dict[str, dict], tool_rel: str = "scripts") -> st
             lines.append(f"### `{target}`")
             lines.append("")
             for page in sorted(targets[target], key=sort_key):
+                link = rel_link("docs/_generated/pitfalls.md", page["rel"])
+                lines.append(f"- [{page['title']}]({link})（{page['fm'].get('severity', '')}）")
+            lines.append("")
+    scopes: dict[str, list[dict]] = {}
+    for page in pitfalls:
+        scopes.setdefault(scope_of(page), []).append(page)
+    if scopes:
+        lines += ["", "## 按 scope", ""]
+        for scope in sorted(scopes):
+            lines.append(f"### `{scope}`（{len(scopes[scope])}）")
+            lines.append("")
+            for page in sorted(scopes[scope], key=sort_key):
                 link = rel_link("docs/_generated/pitfalls.md", page["rel"])
                 lines.append(f"- [{page['title']}]({link})（{page['fm'].get('severity', '')}）")
             lines.append("")
@@ -441,12 +468,19 @@ def main() -> int:
     except ValueError:
         tool_rel = "scripts"
     tax, pages = load_pages(root)
+    metrics: dict = {}
+    metrics_path = root / "metrics" / "pitfalls.json"
+    if metrics_path.exists():
+        try:
+            metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            metrics = {}
     candidates = {
         "AGENTS.md": build_agents(pages, tax, root, tool_rel),
         "llms.txt": build_llms(pages, tax, root),
         "docs/_generated/index.md": build_index(pages, tool_rel),
         "docs/_generated/backlinks.md": build_backlinks(pages, tax),
-        "docs/_generated/pitfalls.md": build_pitfall_index(pages, tool_rel),
+        "docs/_generated/pitfalls.md": build_pitfall_index(pages, tool_rel, metrics),
     }
     # 只生成 taxonomy 声明过的文件：AGENTS.md 由仓库自行决定是生成还是手写
     # （REPO_STANDARD 1.1/4）。
