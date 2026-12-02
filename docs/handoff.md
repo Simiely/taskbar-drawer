@@ -111,7 +111,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 - 胶囊 z 序（1.7.1）：实机点几次任务栏 / 点任务栏按钮切几次窗口，看 `logs\app-*.log` 的 `[chip] 被任务栏压住 N 枚 → 已复位 来源=… 耗时=…ms`——`来源=前台切换` 且耗时几十毫秒为正常；出现 `(非事件触发)` 说明有一路事件没覆盖到，需要补触发源
 - UI 用 UI Automation 找元素 + 真实鼠标点击验证；不要用模拟全局热键，会误触发收纳
 - 配置检查：`settings.json` 的 `Version` 应为 9，尺寸 0.90 / 0.55，`SceneBadgeColors` 第 8 项 `#000000`，`SingleWindowExclusions` 第一项是内置 `资源管理器`（默认 `Enabled=true`），`ExcludeExplorerFromSingleWindow` 与它同步
-- 发布产物：`dist\TaskbarDrawer-1.21.0-win-x64.zip`（约 286 KB）与 `dist\TaskbarDrop-0.2.2-win-x64.zip`（约 250 KB），均为框架依赖包，需 .NET 8 Desktop Runtime
+- 发布产物：`dist\TaskbarDrawer-1.22.0-win-x64.zip`（约 298 KB，SHA256 `2e9233ff…ba5b22`）与 `dist\TaskbarDrop-0.2.2-win-x64.zip`（约 124 KB，SHA256 `2ef7f0d2…720da7`），均为框架依赖包，需 .NET 8 Desktop Runtime
 
 ## 文档职责
 
