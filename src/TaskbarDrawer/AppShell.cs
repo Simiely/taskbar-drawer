@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using TaskbarDrawer.Core;
+using TaskbarDrawer.Core.Drop;
 using TaskbarDrawer.Core.Rules;
 using TaskbarDrawer.Interop;
 using TaskbarDrawer.UI;
@@ -29,6 +30,7 @@ public sealed partial class AppShell : IDisposable
     private TaskbarChipLayer _chips;
     private SystemMetricsService _metrics;
     private ISystemMetricsReader _metricsReader;
+    private DropBridge _drop;
     private readonly NetworkSpeedTracker _networkInterfaceSpeeds = new();
     private MainPanelWindow _panel;
     private SceneEditorWindow _sceneEditor;
@@ -88,6 +90,8 @@ public sealed partial class AppShell : IDisposable
         WireReattach();
         WireChips();
         WireSystemMonitor();
+        // 拖放与主程序共用一套日志与生命周期，不再单独建托盘 / 配置 / 互斥。
+        _drop = new DropBridge(new DropLog(message => Diagnostics.Info("drop", message)));
         WireHotkeyHost();
         WireTray();
         WireRules();
@@ -99,6 +103,7 @@ public sealed partial class AppShell : IDisposable
         Safe("scene.reclaimVisible", () => _scenes.ReclaimVisibleScenes());
         _single.Start();
         SetSingleWindowMode(_settings.SingleWindowMode, persist: false);
+        SetTaskbarDropEnabled(_settings.TaskbarDropEnabled, persist: false);
 
         // 先修一次 Run 项里的旧 exe 路径：升级后它仍指向旧目录，开机拉的是旧副本。
         Safe("autostart.repair", AutoStart.Repair);
@@ -108,7 +113,7 @@ public sealed partial class AppShell : IDisposable
         _tray.SetAutoStartChecked(autoStart);
         _panel.SetAutoStart(autoStart);
         _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
-            _settings.MonitorCompact, _settings.MonitorIntervalSeconds);
+            _settings.MonitorIntervalSeconds);
         _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
         Safe("panel.networkInterfaces", RefreshNetworkInterfaces);
         RefreshExclusionManager();
@@ -533,6 +538,7 @@ public sealed partial class AppShell : IDisposable
         try { _hotkeys?.Dispose(); } catch { }
         try { _messageHost?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }
+        try { _drop?.Dispose(); } catch { }
         try { _chips?.Dispose(); } catch { }
         try { _metrics?.Dispose(); } catch { }
         try

@@ -136,7 +136,7 @@ public sealed partial class AppShell
         _settings.Save();
         ApplyMonitorSettings();
         _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
-            _settings.MonitorCompact, _settings.MonitorIntervalSeconds);
+            _settings.MonitorIntervalSeconds);
         _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
     }
 
@@ -197,11 +197,9 @@ public sealed partial class AppShell
             Add($"↑{up} ↓{down}", false);
         }
         if (_settings.MonitorCpu)
-            Add(_settings.MonitorCompact ? $"{metrics.CpuPercent:0}%" : $"CPU {metrics.CpuPercent:0}%",
-                SystemMetricsMath.IsAlert(metrics.CpuPercent));
+            Add($"CPU {metrics.CpuPercent:0}%", SystemMetricsMath.IsAlert(metrics.CpuPercent));
         if (_settings.MonitorMemory)
-            Add(_settings.MonitorCompact ? $"{metrics.MemoryPercent:0}%" : $"内存 {metrics.MemoryPercent:0}%",
-                SystemMetricsMath.IsAlert(metrics.MemoryPercent));
+            Add($"内存 {metrics.MemoryPercent:0}%", SystemMetricsMath.IsAlert(metrics.MemoryPercent));
 
         return (string.Join("  ", parts), segments);
     }
@@ -240,8 +238,8 @@ public sealed partial class AppShell
     {
         var parts = new List<string>();
         if (_settings.MonitorNetwork) parts.Add("↑9.99G ↓9.99G");
-        if (_settings.MonitorCpu) parts.Add(_settings.MonitorCompact ? "100%" : "CPU 100%");
-        if (_settings.MonitorMemory) parts.Add(_settings.MonitorCompact ? "100%" : "内存 100%");
+        if (_settings.MonitorCpu) parts.Add("CPU 100%");
+        if (_settings.MonitorMemory) parts.Add("内存 100%");
         return string.Join("  ", parts);
     }
 
@@ -345,14 +343,13 @@ public sealed partial class AppShell
         _panel.SingleWindowRequested += value => Safe("panel.singleWindow", () => SetSingleWindowMode(value));
         _panel.ExclusionsRequested += () => Safe("panel.exclusions", OpenExclusionManager);
         _panel.AutoStartRequested += value => Safe("panel.autoStart", () => SetAutoStart(value));
+        _panel.TaskbarDropRequested += value => Safe("panel.taskbarDrop", () => SetTaskbarDropEnabled(value));
         _panel.MonitorNetworkRequested += value => Safe("panel.monitorNet",
             () => SetMonitorSetting(s => s.MonitorNetwork = value));
         _panel.MonitorCpuRequested += value => Safe("panel.monitorCpu",
             () => SetMonitorSetting(s => s.MonitorCpu = value));
         _panel.MonitorMemoryRequested += value => Safe("panel.monitorMem",
             () => SetMonitorSetting(s => s.MonitorMemory = value));
-        _panel.MonitorCompactRequested += value => Safe("panel.monitorCompact",
-            () => SetMonitorSetting(s => s.MonitorCompact = value));
         _panel.MonitorIntervalRequested += value => Safe("panel.monitorInterval",
             () => SetMonitorSetting(s => s.MonitorIntervalSeconds = value));
         _panel.NetworkInterfaceRequested += id => Safe("panel.networkInterface",

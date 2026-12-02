@@ -19,6 +19,7 @@ related: []
 
 ## 当前状态
 
+- 版本 **1.22.0**：拖放打开并入主程序（默认开），支持 StartAllBack 竖排任务栏；移除系统监控「紧凑格式」；面板两列排布——监控「网速 | 网卡、CPU | 内存」，开关 2×2「开机自启 | 拖放打开 / 单窗口模式 | 排除管理」；独立版 TaskbarDrop 保留为附件；本机部署 `D:\Tool\TaskbarDrawer-1.22.0-win-x64`（自启项已指向该目录）
 - 版本 **1.21.0**：附件 `attachments/TaskbarDrop` 入库（TaskbarDrop 0.2.2，源码 + SVG 图标 + 独立发布包）；**tag `v1.21.0` 已推送，GitHub Release 已发布**——资产 `TaskbarDrawer-1.21.0-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow success；本机部署 `D:\Tool\TaskbarDrawer-1.21.0-win-x64`；主程序功能未变，拖放能力融合见待办
 - 版本 **1.20.3**（main 已推送；1.20.3 最后一处功能修复是 `12b47a9`，文档收尾提交在其后；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag `v1.20.3` 已推送，GitHub Release 已发布**——`TaskbarDrawer v1.20.3`，资产 `TaskbarDrawer-1.20.3-win-x64.zip`，release workflow run `46812835584` success）
 - 1.17–1.20.3：系统监控（CPU / 内存 / 网速）、竖排任务栏两行适配、单网卡统计 + 面板网卡菜单实时上下行、CPU / 内存 ≥ 80% 红色、托盘图标固定、场景重启认领；单测 **223/223**
@@ -68,7 +69,7 @@ P0：
 
 P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-plan.md)，不要再逐条重新评估）：
 
-- [ ] **融合 TaskbarDrop 的拖放能力**：附件已入库（`attachments/TaskbarDrop`，0.2.2），但尚未接入主程序。需要定入口（托盘开关 / 主面板）、默认值、与场景收纳的交互，以及 UWP 执行别名的边界；融合后附件只保留历史版本
+- [x] **融合 TaskbarDrop 的拖放能力**（1.22.0）：内置 `Core/Drop`，主面板「拖放打开」默认开；竖排经典栏用 MSAA 补齐 UIA 缺失的应用按钮，无 AutomationId 时走 `shell:AppsFolder` → 执行别名；与独立版互斥。记事本拖放实测通过
 - [x] 拆分 `AppShell`（1.8.0）：1286 行 → `AppShell.cs` 365（组合根 / 生命周期 / 装配顺序）/ `AppShell.Commands.cs` 652（命令实现）/ `AppShell.Wiring.cs` 361（入口接线与窗口管理）。约 40 处事件订阅按入口收进 7 个 `Wire*`，装配顺序从「语句顺序」变成显式契约
 - [x] **S1**（1.9.1）：`HelpWindow` 高度上限（W-13）+ 关键控件 `AutomationId`。**补 ID 之前必须先换控件**——`Border` 没有 automation peer，ID 挂上去 UIA 也读不到；现在是 `Button` + `ControlTemplate`，验收用临时离屏夹具（不入库）查 UIA 树（面板 22 / 详情窗 14 / 说明窗 5 个带 ID 元素），并导出 PNG 与原 `Border` 版对照外观；重建方法见 [DEVELOPMENT](../DEVELOPMENT.md) 三、关键问题
 - [x] **S2**（1.10.0）：`Prune` 事件驱动 + 关闭计数合并（B-1 + B-2）。`Core/WindowEventWatcher` 按被跟踪进程装钩子（`idProcess` 是注册期过滤，一个进程一个钩子），事件合并 150 ms 后对账；图标重贴没有事件（`WM_SETICON` 不发 WinEvent），拆成独立 5 s 定时器；`WorkspaceService.Close` 改为交句柄、`CloseReport` 延时复核实际关掉几个。实测 Hide/Show 5 ms、销毁 16–24 ms
@@ -105,7 +106,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 
 - `dotnet build src/TaskbarDrawer/TaskbarDrawer.csproj -c Release`：0 警告 0 错误
 - `dotnet build attachments/TaskbarDrop/TaskbarDrop.csproj -c Release`：0 警告 0 错误
-- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **223 项全过**
+- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **247 项全过**
 - `python tools/repo-kit/check_repo.py --root .`、`generate.py --check`、`pwsh tools/update-repo-kit.ps1 -Check`：全绿
 - 胶囊 z 序（1.7.1）：实机点几次任务栏 / 点任务栏按钮切几次窗口，看 `logs\app-*.log` 的 `[chip] 被任务栏压住 N 枚 → 已复位 来源=… 耗时=…ms`——`来源=前台切换` 且耗时几十毫秒为正常；出现 `(非事件触发)` 说明有一路事件没覆盖到，需要补触发源
 - UI 用 UI Automation 找元素 + 真实鼠标点击验证；不要用模拟全局热键，会误触发收纳

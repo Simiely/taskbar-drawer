@@ -55,7 +55,7 @@ public static class SystemMetricsMath
         return (current - previous) / seconds;
     }
 
-    /// <summary>任务栏上的紧凑格式：K/M/G，保留一位小数（小于 10 时）。</summary>
+    /// <summary>任务栏上的数值格式：K/M/G，保留一位小数（小于 10 时）。</summary>
     public static string FormatSpeed(double bytesPerSecond)
     {
         double value = Math.Max(0, bytesPerSecond);

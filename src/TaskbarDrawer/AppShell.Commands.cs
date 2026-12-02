@@ -743,6 +743,22 @@ public sealed partial class AppShell
         else Feedback(value ? "开机自启已开启" : "开机自启已关闭");
     }
 
+    /// <summary>任务栏拖放：开关只影响内置覆盖层，不与独立版 TaskbarDrop 同时运行。</summary>
+    private void SetTaskbarDropEnabled(bool value, bool persist = true)
+    {
+        bool active = value && _drop != null && _drop.Start();
+        if (!value) _drop?.Stop();
+
+        _settings.TaskbarDropEnabled = value;
+        if (persist) _settings.Save();
+        _panel?.SetTaskbarDrop(value);
+
+        if (!persist) return;
+        if (!value) Feedback("拖放打开已关闭");
+        else if (active) Feedback("拖放打开已开启");
+        else Feedback("独立版 TaskbarDrop 正在运行，内置拖放未启动");
+    }
+
     /// <summary>面板里拖尺寸滑块：立即重画已展开窗口的合成图标，并写入配置。</summary>
     private void SetSceneIconSizes(double? appIconScale, double? badgeScale)
     {

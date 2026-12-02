@@ -33,10 +33,10 @@ public sealed class MainPanelWindow : Window
     private readonly ToggleRow _singleRow;
     private readonly NavRow _exclusionRow;
     private readonly ToggleRow _autoStartRow;
+    private readonly ToggleRow _taskbarDropRow;
     private readonly ToggleRow _monitorNetRow;
     private readonly ToggleRow _monitorCpuRow;
     private readonly ToggleRow _monitorMemRow;
-    private readonly ToggleRow _monitorCompactRow;
     private readonly NavRow _monitorIntervalRow;
     private readonly NavRow _networkInterfaceRow;
     private readonly Popup _networkInterfacePopup;
@@ -91,6 +91,9 @@ public sealed class MainPanelWindow : Window
             "在右侧打开排除管理：勾选 / 添加不参与单窗口模式的应用；资源管理器是内置项，可关不可删";
         _autoStartRow = new ToggleRow("开机自启", null,
             value => AutoStartRequested?.Invoke(value), "panel.autoStart");
+        _taskbarDropRow = new ToggleRow("拖放打开", "拖文件到图标上打开",
+            value => TaskbarDropRequested?.Invoke(value), "panel.taskbarDrop");
+        _taskbarDropRow.Root.ToolTip = "把文件拖到任务栏图标上，用对应应用打开";
 
         _monitorNetRow = new ToggleRow("网速", null,
             value => MonitorNetworkRequested?.Invoke(value), "panel.monitorNet");
@@ -98,8 +101,6 @@ public sealed class MainPanelWindow : Window
             value => MonitorCpuRequested?.Invoke(value), "panel.monitorCpu");
         _monitorMemRow = new ToggleRow("内存", null,
             value => MonitorMemoryRequested?.Invoke(value), "panel.monitorMem");
-        _monitorCompactRow = new ToggleRow("紧凑格式", "只显示数值，不显示标签",
-            value => MonitorCompactRequested?.Invoke(value), "panel.monitorCompact");
         _monitorIntervalRow = new NavRow("刷新间隔", CycleMonitorInterval, "panel.monitorInterval");
         _monitorIntervalRow.SetSummary("1 秒");
         _networkInterfaceRow = new NavRow("网卡", ShowNetworkInterfaceMenu, "panel.networkInterface");
@@ -181,10 +182,10 @@ public sealed class MainPanelWindow : Window
     /// <summary>打开右侧的排除管理窗。</summary>
     public event Action ExclusionsRequested;
     public event Action<bool> AutoStartRequested;
+    public event Action<bool> TaskbarDropRequested;
     public event Action<bool> MonitorNetworkRequested;
     public event Action<bool> MonitorCpuRequested;
     public event Action<bool> MonitorMemoryRequested;
-    public event Action<bool> MonitorCompactRequested;
     public event Action<int> MonitorIntervalRequested;
 
     /// <summary>网卡选择变化：空字符串 = 自动，否则是 NetworkInterface.Id。</summary>
@@ -672,16 +673,17 @@ public sealed class MainPanelWindow : Window
         title.Margin = new Thickness(2, 0, 0, 0);
         panel.Children.Add(title);
 
-        _singleRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        _exclusionRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        _autoStartRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        panel.Children.Add(_singleRow.Root);
-        panel.Children.Add(_exclusionRow.Root);
-        panel.Children.Add(_autoStartRow.Root);
+        // 2×2 排布：开机自启 / 拖放打开 一行，单窗口模式 / 排除管理 一行。
+        var toggles = BuildTwoColumnGrid();
+        AddGridRow(toggles, _autoStartRow.Root, 0, 0);
+        AddGridRow(toggles, _taskbarDropRow.Root, 0, 1);
+        AddGridRow(toggles, _singleRow.Root, 1, 0);
+        AddGridRow(toggles, _exclusionRow.Root, 1, 1);
+        panel.Children.Add(toggles);
         return panel;
     }
 
-    /// <summary>系统监控：三项开关 + 刷新间隔 + 紧凑格式，默认全关。</summary>
+    /// <summary>系统监控：开关两列排布 + 刷新间隔，默认全关。</summary>
     private FrameworkElement BuildMonitor()
     {
         var panel = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
@@ -689,19 +691,37 @@ public sealed class MainPanelWindow : Window
         title.Margin = new Thickness(2, 0, 0, 0);
         panel.Children.Add(title);
 
-        _monitorNetRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        _networkInterfaceRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        _monitorCpuRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        _monitorMemRow.Root.Margin = new Thickness(0, 8, 0, 0);
+        // 两列排布：网速 + 网卡一行，CPU + 内存一行；刷新间隔仍占整行。
+        var toggles = BuildTwoColumnGrid();
+        AddGridRow(toggles, _monitorNetRow.Root, 0, 0);
+        AddGridRow(toggles, _networkInterfaceRow.Root, 0, 1);
+        AddGridRow(toggles, _monitorCpuRow.Root, 1, 0);
+        AddGridRow(toggles, _monitorMemRow.Root, 1, 1);
+        panel.Children.Add(toggles);
+
         _monitorIntervalRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        _monitorCompactRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        panel.Children.Add(_monitorNetRow.Root);
-        panel.Children.Add(_networkInterfaceRow.Root);
-        panel.Children.Add(_monitorCpuRow.Root);
-        panel.Children.Add(_monitorMemRow.Root);
         panel.Children.Add(_monitorIntervalRow.Root);
-        panel.Children.Add(_monitorCompactRow.Root);
         return panel;
+    }
+
+    /// <summary>两列网格：列宽均分、行高按内容，供「开关」「系统监控」共用。</summary>
+    private static Grid BuildTwoColumnGrid()
+    {
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        return grid;
+    }
+
+    private static void AddGridRow(Grid grid, FrameworkElement row, int rowIndex, int column)
+    {
+        row.Margin = new Thickness(column == 0 ? 0 : 6, rowIndex == 0 ? 0 : 8,
+            column == 0 ? 6 : 0, 0);
+        Grid.SetRow(row, rowIndex);
+        Grid.SetColumn(row, column);
+        grid.Children.Add(row);
     }
 
     private void CycleMonitorInterval()
@@ -712,13 +732,15 @@ public sealed class MainPanelWindow : Window
         MonitorIntervalRequested?.Invoke(_monitorInterval);
     }
 
+    /// <summary>外部同步拖放开关：只更新视觉，不回调。</summary>
+    public void SetTaskbarDrop(bool enabled) => _taskbarDropRow.Set(enabled);
+
     /// <summary>外部同步监控设置：只更新视觉，不回调。</summary>
-    public void SetMonitor(bool network, bool cpu, bool memory, bool compact, int intervalSeconds)
+    public void SetMonitor(bool network, bool cpu, bool memory, int intervalSeconds)
     {
         _monitorNetRow.Set(network);
         _monitorCpuRow.Set(cpu);
         _monitorMemRow.Set(memory);
-        _monitorCompactRow.Set(compact);
         _monitorInterval = MonitorIntervals.Contains(intervalSeconds) ? intervalSeconds : 1;
         _monitorIntervalRow.SetSummary($"{_monitorInterval} 秒");
     }
@@ -1251,14 +1273,18 @@ public sealed class MainPanelWindow : Window
         {
             _value = Text("", 11, FontWeights.Normal, Theme.TextMuted);
             _value.VerticalAlignment = VerticalAlignment.Center;
+            _value.HorizontalAlignment = HorizontalAlignment.Right;
+            // 两列布局里卡片只有半宽：摘要太长时省略，别把标题挤掉。
+            _value.TextTrimming = TextTrimming.CharacterEllipsis;
             _value.Margin = new Thickness(8, 0, 6, 0);
 
             var chevron = Text("›", 16, FontWeights.Normal, Theme.TextMuted);
             chevron.VerticalAlignment = VerticalAlignment.Center;
 
+            // 标题按内容宽度，摘要占剩余空间并右对齐：窄卡片下标题不会被裁。
             var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var label = Text(title, 12, FontWeights.Normal, Theme.TextPrimary);
             label.VerticalAlignment = VerticalAlignment.Center;
