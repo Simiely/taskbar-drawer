@@ -786,13 +786,7 @@ public sealed class MainPanelWindow : Window
     private void BuildNetworkInterfaceMenu()
     {
         var choices = NetworkInterfaceChoicesProvider?.Invoke() ?? Array.Empty<NetworkInterfaceChoice>();
-        NetworkInterfaceChoice? defaultRoute = null;
-        foreach (var choice in choices)
-        {
-            if (!choice.IsDefaultRoute) continue;
-            defaultRoute = choice;
-            break;
-        }
+        var defaultRoute = NetworkInterfacePresentation.DefaultRoute(choices);
 
         _networkInterfaceMenu.Children.Clear();
         _networkInterfaceSpeedLabels.Clear();
@@ -809,9 +803,7 @@ public sealed class MainPanelWindow : Window
 
         foreach (var choice in choices)
         {
-            string name = choice.Name;
-            if (choice.IsDefaultRoute) name += " · 默认";
-            if (!choice.IsUp) name += "（未连接）";
+            string name = NetworkInterfacePresentation.MenuName(choice);
             _networkInterfaceMenu.Children.Add(BuildNetworkInterfaceRow(
                 choice.Id,
                 name,
@@ -832,31 +824,18 @@ public sealed class MainPanelWindow : Window
     private void RefreshNetworkInterfaceSpeeds()
     {
         var choices = NetworkInterfaceChoicesProvider?.Invoke() ?? Array.Empty<NetworkInterfaceChoice>();
-        NetworkInterfaceChoice? defaultRoute = null;
-        foreach (var choice in choices)
-        {
-            if (!choice.IsDefaultRoute) continue;
-            defaultRoute = choice;
-            break;
-        }
+        var defaultRoute = NetworkInterfacePresentation.DefaultRoute(choices);
 
         if (_autoNetworkSpeed != null)
-        {
-            _autoNetworkSpeed.Text = FormatSpeedText(defaultRoute?.IsUp ?? true,
-                defaultRoute?.UpBytesPerSecond ?? 0, defaultRoute?.DownBytesPerSecond ?? 0);
-        }
+            _autoNetworkSpeed.Text = NetworkInterfacePresentation.AutomaticSpeedText(defaultRoute);
 
         foreach (var choice in choices)
         {
             if (!_networkInterfaceSpeedLabels.TryGetValue(choice.Id, out var label)) continue;
-            label.Text = FormatSpeedText(choice.IsUp, choice.UpBytesPerSecond, choice.DownBytesPerSecond);
+            label.Text = NetworkInterfacePresentation.SpeedText(
+                choice.IsUp, choice.UpBytesPerSecond, choice.DownBytesPerSecond);
         }
     }
-
-    private static string FormatSpeedText(bool online, double up, double down)
-        => online
-            ? $"↑ {SystemMetricsMath.FormatSpeed(up)}  ↓ {SystemMetricsMath.FormatSpeed(down)}"
-            : "—";
 
     /// <summary>一行网卡：左侧勾选与名称，右侧实时上下行；点整行切换统计目标。</summary>
     private Button BuildNetworkInterfaceRow(string id, string name, bool online, double up, double down,
@@ -877,7 +856,8 @@ public sealed class MainPanelWindow : Window
         label.Margin = new Thickness(0, 0, 10, 0);
         Grid.SetColumn(label, 1);
 
-        speedLabel = Text(FormatSpeedText(online, up, down), 11, FontWeights.Normal, Theme.TextMuted);
+        speedLabel = Text(NetworkInterfacePresentation.SpeedText(online, up, down),
+            11, FontWeights.Normal, Theme.TextMuted);
         speedLabel.VerticalAlignment = VerticalAlignment.Center;
         speedLabel.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(speedLabel, 2);
@@ -899,27 +879,13 @@ public sealed class MainPanelWindow : Window
 
     private void UpdateNetworkInterfaceSummary()
     {
-        if (string.IsNullOrEmpty(_networkInterfaceId))
-        {
-            _networkInterfaceRow.SetSummary("自动");
-            return;
-        }
-
-        NetworkInterfaceSample? match = null;
+        var statuses = new List<NetworkInterfaceStatus>(_networkInterfaces.Count);
         foreach (var item in _networkInterfaces)
         {
-            if (!string.Equals(item.Id, _networkInterfaceId, StringComparison.OrdinalIgnoreCase)) continue;
-            match = item;
-            break;
+            statuses.Add(new NetworkInterfaceStatus(item.Id, item.Name, item.IsUp));
         }
-
-        // 选中的网卡已拔出 / 被禁用：实际统计会回退自动，摘要要说清楚。
-        if (match == null)
-        {
-            _networkInterfaceRow.SetSummary("已移除 · 自动");
-            return;
-        }
-        _networkInterfaceRow.SetSummary(match.Value.IsUp ? match.Value.Name : $"{match.Value.Name}（未连接）");
+        _networkInterfaceRow.SetSummary(
+            NetworkInterfacePresentation.Summary(statuses, _networkInterfaceId));
     }
 
     /// <summary>外观：任务栏合成图标里原图标多大、角上的场景标识多大，随时可调。</summary>
