@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-02 · `e77f5c2`（1.16.7：合并任务栏圆点）　← 前序：c4e3cad
+> 📌 **文档基线**：2026-12-02 · `bca9030`（1.16.8：从属窗跟随主窗）　← 前序：e77f5c2
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。

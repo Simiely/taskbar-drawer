@@ -237,6 +237,17 @@ public sealed class SingleWindowMode : IDisposable
     {
         if (!_enabled || _applying || _disposed) return;
         if (DateTime.UtcNow < _suppressUntil) return;
+
+        // 从属窗（偏好设置 / 文件对话框等，owner 指向主窗）：把簇主当作前台来判定，
+        // 单窗口模式才认得「这还是同一个应用」。否则会把主窗当成「别的窗口」最小化，
+        // 或者在 1.15+ 里直接按弹窗忽略掉（Blender 实机日志 11:49:00）。
+        IntPtr clusterHead = NativeMethods.RootOwner(foreground);
+        if (clusterHead != IntPtr.Zero && clusterHead != foreground &&
+            WindowEnumerator.ExclusionReason(clusterHead, checkTitle: false) == null)
+        {
+            foreground = clusterHead;
+        }
+
         if (!IsEligibleForeground(foreground)) return;
 
         int minimized = 0;
@@ -343,6 +354,8 @@ public sealed class SingleWindowMode : IDisposable
             foreach (var candidate in WindowEnumerator.Enumerate(includeMinimized: false))
             {
                 if (candidate.Handle == foreground) continue;
+                // 同一个窗口簇里的从属窗（偏好设置 / 对话框）不最小化：它们和簇主是一体。
+                if (clusterHead != IntPtr.Zero && NativeMethods.RootOwner(candidate.Handle) == clusterHead) continue;
                 // 别的屏幕上的窗口一根手指都不能碰：另一块屏在做什么与本屏无关。
                 if (NativeMethods.MonitorFromWindow(candidate.Handle, NativeMethods.MONITOR_DEFAULTTONEAREST) != monitor) continue;
 
