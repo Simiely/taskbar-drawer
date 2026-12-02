@@ -19,7 +19,7 @@ related: []
 
 ## 当前状态
 
-- 版本 **1.20.3**（main 已推送；1.20.3 最后一处功能修复是 `12b47a9`，文档收尾提交在其后；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag `v1.20.3` 已推送**，指向文档基线提交 `02c0e91`；GitHub Release workflow 结果未确认——本机没配 `GH_TOKEN`，`gh run list` / `gh release view` 都查不了，不要声称已发布）
+- 版本 **1.20.3**（main 已推送；1.20.3 最后一处功能修复是 `12b47a9`，文档收尾提交在其后；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag `v1.20.3` 已推送，GitHub Release 已发布**——`TaskbarDrawer v1.20.3`，资产 `TaskbarDrawer-1.20.3-win-x64.zip`，release workflow run `46812835584` success）
 - 1.17–1.20.3：系统监控（CPU / 内存 / 网速）、竖排任务栏两行适配、单网卡统计 + 面板网卡菜单实时上下行、CPU / 内存 ≥ 80% 红色、托盘图标固定、场景重启认领；单测 **223/223**
 - 1.16.1：修「排除管理里看不到 / 加不进已打开的窗口」——打开即展开候选列表（`ExpandPicker`），展开时按内容撑高窗口（上限为所在屏工作区）并滚到列表开头；与场景详情互斥、首次打开后 `Activate`。新增 `[exclusions]` 日志：刷新记录规则数 / 候选数，添加请求记入参、跳过 / 失败 / 落盘各一行。**复测先看日志里的 `候选=N`**：N=0 才说明枚举有问题，否则是界面可见性
 - 1.16.0：新增「排除管理」——主面板「排除管理」在右侧展开独立小窗（`UI/ExclusionWindow`），列表内置资源管理器（默认勾选、可关不可删）+ 用户添加的应用；「添加已打开的窗口」按应用聚合，规则按 exe 全路径记录（读不到时退回进程名），重开窗口仍生效。设置升 v6（`SingleWindowExclusions` 列表，旧 `ExcludeExplorerFromSingleWindow` 自动迁移并继续写回）；单窗口模式改用 `WindowExclusion.MatchesAny` + `ShouldSkipExcludedWindow`，属于场景的窗口不受排除影响
