@@ -42,6 +42,8 @@ public sealed class MainPanelWindow : Window
     private readonly Popup _networkInterfacePopup;
     private readonly StackPanel _networkInterfaceMenu;
     private readonly DispatcherTimer _networkInterfaceRefreshTimer;
+    private readonly Dictionary<string, TextBlock> _networkInterfaceSpeedLabels = new(StringComparer.OrdinalIgnoreCase);
+    private TextBlock _autoNetworkSpeed;
     private int _monitorInterval = 1;
     private string _networkInterfaceId = NetworkInterfaceRules.Automatic;
     private IReadOnlyList<NetworkInterfaceSample> _networkInterfaces = Array.Empty<NetworkInterfaceSample>();
@@ -135,7 +137,7 @@ public sealed class MainPanelWindow : Window
         };
         _networkInterfaceRefreshTimer.Tick += (_, _) =>
         {
-            if (_networkInterfacePopup.IsOpen) RebuildNetworkInterfaceMenu();
+            if (_networkInterfacePopup.IsOpen) RefreshNetworkInterfaceSpeeds();
         };
         _networkInterfacePopup.Closed += (_, _) => _networkInterfaceRefreshTimer.Stop();
 
@@ -746,12 +748,12 @@ public sealed class MainPanelWindow : Window
             return;
         }
 
-        RebuildNetworkInterfaceMenu();
+        BuildNetworkInterfaceMenu();
         _networkInterfacePopup.IsOpen = true;
         _networkInterfaceRefreshTimer.Start();
     }
 
-    private void RebuildNetworkInterfaceMenu()
+    private void BuildNetworkInterfaceMenu()
     {
         var choices = NetworkInterfaceChoicesProvider?.Invoke() ?? Array.Empty<NetworkInterfaceChoice>();
         NetworkInterfaceChoice? defaultRoute = null;
@@ -763,14 +765,17 @@ public sealed class MainPanelWindow : Window
         }
 
         _networkInterfaceMenu.Children.Clear();
+        _networkInterfaceSpeedLabels.Clear();
+
         _networkInterfaceMenu.Children.Add(BuildNetworkInterfaceRow(
             NetworkInterfaceRules.Automatic,
             "自动（跟随默认路由）",
+            defaultRoute?.IsUp ?? true,
             defaultRoute?.UpBytesPerSecond ?? 0,
             defaultRoute?.DownBytesPerSecond ?? 0,
-            online: defaultRoute?.IsUp ?? true,
             selected: string.IsNullOrEmpty(_networkInterfaceId),
-            "auto"));
+            "auto",
+            out _autoNetworkSpeed));
 
         foreach (var choice in choices)
         {
@@ -780,17 +785,52 @@ public sealed class MainPanelWindow : Window
             _networkInterfaceMenu.Children.Add(BuildNetworkInterfaceRow(
                 choice.Id,
                 name,
+                choice.IsUp,
                 choice.UpBytesPerSecond,
                 choice.DownBytesPerSecond,
-                choice.IsUp,
                 string.Equals(choice.Id, _networkInterfaceId, StringComparison.OrdinalIgnoreCase),
-                choice.Id));
+                choice.Id,
+                out var speedLabel));
+            _networkInterfaceSpeedLabels[choice.Id] = speedLabel;
         }
     }
 
+    /// <summary>
+    /// 只更新右侧网速文字，不重建按钮行：每秒重建会让鼠标按下到抬起之间换掉控件，
+    /// 点击会丢、悬停也会闪。
+    /// </summary>
+    private void RefreshNetworkInterfaceSpeeds()
+    {
+        var choices = NetworkInterfaceChoicesProvider?.Invoke() ?? Array.Empty<NetworkInterfaceChoice>();
+        NetworkInterfaceChoice? defaultRoute = null;
+        foreach (var choice in choices)
+        {
+            if (!choice.IsDefaultRoute) continue;
+            defaultRoute = choice;
+            break;
+        }
+
+        if (_autoNetworkSpeed != null)
+        {
+            _autoNetworkSpeed.Text = FormatSpeedText(defaultRoute?.IsUp ?? true,
+                defaultRoute?.UpBytesPerSecond ?? 0, defaultRoute?.DownBytesPerSecond ?? 0);
+        }
+
+        foreach (var choice in choices)
+        {
+            if (!_networkInterfaceSpeedLabels.TryGetValue(choice.Id, out var label)) continue;
+            label.Text = FormatSpeedText(choice.IsUp, choice.UpBytesPerSecond, choice.DownBytesPerSecond);
+        }
+    }
+
+    private static string FormatSpeedText(bool online, double up, double down)
+        => online
+            ? $"↑ {SystemMetricsMath.FormatSpeed(up)}  ↓ {SystemMetricsMath.FormatSpeed(down)}"
+            : "—";
+
     /// <summary>一行网卡：左侧勾选与名称，右侧实时上下行；点整行切换统计目标。</summary>
-    private Button BuildNetworkInterfaceRow(string id, string name, double up, double down,
-        bool online, bool selected, string automationSuffix)
+    private Button BuildNetworkInterfaceRow(string id, string name, bool online, double up, double down,
+        bool selected, string automationSuffix, out TextBlock speedLabel)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
@@ -807,17 +847,14 @@ public sealed class MainPanelWindow : Window
         label.Margin = new Thickness(0, 0, 10, 0);
         Grid.SetColumn(label, 1);
 
-        string speed = online
-            ? $"↑ {SystemMetricsMath.FormatSpeed(up)}  ↓ {SystemMetricsMath.FormatSpeed(down)}"
-            : "—";
-        var value = Text(speed, 11, FontWeights.Normal, Theme.TextMuted);
-        value.VerticalAlignment = VerticalAlignment.Center;
-        value.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetColumn(value, 2);
+        speedLabel = Text(FormatSpeedText(online, up, down), 11, FontWeights.Normal, Theme.TextMuted);
+        speedLabel.VerticalAlignment = VerticalAlignment.Center;
+        speedLabel.HorizontalAlignment = HorizontalAlignment.Right;
+        Grid.SetColumn(speedLabel, 2);
 
         grid.Children.Add(check);
         grid.Children.Add(label);
-        grid.Children.Add(value);
+        grid.Children.Add(speedLabel);
 
         var button = Ui.CardButton(grid, () =>
         {
