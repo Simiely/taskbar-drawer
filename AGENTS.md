@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-02 · `12b47a9`（1.20.3：启动认领已开场景窗口）　← 前序：7f9368d
+> 📌 **文档基线**：2026-12-02 · `12837bc`（1.20.3：场景重启认领总结 + 回归测试）　← 前序：12b47a9
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。
