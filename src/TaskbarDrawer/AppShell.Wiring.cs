@@ -20,6 +20,9 @@ public sealed partial class AppShell
     private void WireServices()
     {
         _settings = AppSettings.Load();
+        // 设置写不进去不能静默：下次启动会回到旧值，必须当场告诉用户（与场景快照同一策略）。
+        _settings.SaveFailed += message => Safe("settings.save", () =>
+            _dispatcher.BeginInvoke(new Action(() => Feedback(message)), DispatcherPriority.Background));
 
         _sceneIcons = new SceneIconPainter(_settings.SceneAppIconSize, _settings.SceneBadgeSize);
         _stash = new StashAllService(_sceneIcons);
@@ -47,7 +50,7 @@ public sealed partial class AppShell
 
         _eventPrune = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
-            Interval = TimeSpan.FromMilliseconds(150)
+            Interval = TimeSpan.FromMilliseconds(EventFlushMs)
         };
         _eventPrune.Tick += (_, _) => Safe("prune.event", FlushWindowEvents);
 
@@ -684,7 +687,7 @@ public sealed partial class AppShell
         foreach (var window in _workspace.EnumerateWindows())
         {
             if (monitor != null && window.MonitorDevice != null &&
-                !string.Equals(monitor, window.MonitorDevice, StringComparison.Ordinal))
+                !DisplayRules.BelongsTo(monitor, window.MonitorDevice))
                 continue;
 
             int owner = _stash.GroupIdOf(window.Handle);

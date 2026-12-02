@@ -142,7 +142,9 @@ public sealed class MainPanelWindow : Window
         };
         _networkInterfacePopup.Closed += (_, _) => _networkInterfaceRefreshTimer.Stop();
 
-        _stashHotkeyValue = Text("Ctrl+Alt+Shift+D", 11, FontWeights.SemiBold, Theme.TextPrimary);
+        // 真实热键由 AppShell 在装配后写入；这里只是占位，不写死默认组合，
+        // 免得用户在配置里改过热键后，面板先闪一下旧文案。
+        _stashHotkeyValue = Text("", 11, FontWeights.SemiBold, Theme.TextPrimary);
         _status = Text("", 11, FontWeights.Normal, Theme.TextMuted);
         _status.Margin = new Thickness(2, 10, 0, 0);
         _status.TextWrapping = TextWrapping.Wrap;
@@ -465,6 +467,8 @@ public sealed class MainPanelWindow : Window
         // 关闭 = 隐藏：常驻程序只能从托盘菜单退出（退出时 AllowClose=true 放行）。
         if (AllowClose) return;
         e.Cancel = true;
+        // 面板藏起来时网卡弹层不会自己收：不关掉，它的 1 s 刷新定时器会一直跑。
+        _networkInterfacePopup.IsOpen = false;
         Hide();
     }
 
@@ -474,7 +478,11 @@ public sealed class MainPanelWindow : Window
 
         if (!_recording)
         {
-            if (e.Key == Key.Escape) Hide();
+            if (e.Key == Key.Escape)
+            {
+                _networkInterfacePopup.IsOpen = false;
+                Hide();
+            }
             return;
         }
 

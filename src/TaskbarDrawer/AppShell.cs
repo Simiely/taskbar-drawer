@@ -18,6 +18,12 @@ namespace TaskbarDrawer;
 /// </summary>
 public sealed partial class AppShell : IDisposable
 {
+    /// <summary>窗口事件合并窗口：状态变化最多延迟这么久就可见（5 s 巡检只做兜底）。</summary>
+    private const double EventFlushMs = 150;
+
+    /// <summary>新窗口 SHOW 事件的合并窗口：连开多个窗口只认一次，避免重复认领。</summary>
+    private const double ReattachMergeMs = 150;
+
     private AppSettings _settings;
     private StashAllService _stash;
     private SceneIconPainter _sceneIcons;
@@ -141,9 +147,12 @@ public sealed partial class AppShell : IDisposable
         }
 
         // 启动反馈：底部浮窗一闪，确认程序已经在跑、热键是什么。
-        // 场景文件损坏 / 无权限时把原因一并带出来，不能静默当成「没有场景」。
+        // 配置 / 场景文件损坏、无权限时把原因一并带出来，不能静默当成「没有配置 / 没有场景」。
         string started = $"任务栏收纳 v{ShortVersion} 已启动 · {_stashHotkey.Gesture} 新建场景 / 展开";
-        ToastWindow.Show(_workspace.LoadWarning == null ? started : $"{_workspace.LoadWarning} · {started}");
+        var warnings = new[] { _settings.LoadWarning, _workspace.LoadWarning }
+            .Where(warning => !string.IsNullOrEmpty(warning))
+            .ToArray();
+        ToastWindow.Show(warnings.Length == 0 ? started : $"{string.Join(" · ", warnings)} · {started}");
     }
 
     /// <summary>消息专用窗口：只用来收 WM_HOTKEY，不占屏幕、不进任务栏。</summary>
@@ -290,7 +299,7 @@ public sealed partial class AppShell : IDisposable
     {
         _reattachTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
-            Interval = TimeSpan.FromMilliseconds(150)
+            Interval = TimeSpan.FromMilliseconds(ReattachMergeMs)
         };
         _reattachTimer.Tick += (_, _) => Safe("reattach.flush", FlushShownWindows);
 
@@ -394,9 +403,10 @@ public sealed partial class AppShell : IDisposable
             };
             timer.Start();
         }
-        catch
+        catch (Exception ex)
         {
-            // 退出过程中调度器已关闭：这次延时动作直接放弃。
+            // 退出过程中调度器已关闭：这次延时动作直接放弃，但仍要留痕。
+            Diagnostics.Write("app delay", ex);
         }
     }
 
@@ -434,9 +444,10 @@ public sealed partial class AppShell : IDisposable
             };
             _signalThread.Start();
         }
-        catch
+        catch (Exception ex)
         {
-            // 事件创建失败只影响「第二次启动唤起面板」，不影响主功能。
+            // 事件创建失败只影响「第二次启动唤起面板」，不影响主功能，但不能再无声无息。
+            Diagnostics.Write("app signal", ex);
         }
     }
 

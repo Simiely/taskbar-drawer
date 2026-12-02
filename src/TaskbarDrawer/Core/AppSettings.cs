@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using TaskbarDrawer.Interop;
 
 namespace TaskbarDrawer.Core;
@@ -228,6 +229,13 @@ public sealed class AppSettings
 
     public static string FilePath => Path.Combine(Folder, "settings.json");
 
+    /// <summary>启动时读取配置的告警（损坏 / 为空 / 不可读）；空串表示正常。</summary>
+    [JsonIgnore]
+    public string LoadWarning { get; private set; } = "";
+
+    /// <summary>保存失败时通知外壳：记日志并提示用户，避免静默回到旧配置。</summary>
+    public event Action<string> SaveFailed;
+
     /// <summary>
     /// 当前生效的调色板：永远返回 8 个合法颜色。缺失 / 非法的槽位退回默认值，
     /// 这样手改配置文件或旧版本没有这个字段时，编辑器里仍然是一组能用的颜色。
@@ -251,7 +259,11 @@ public sealed class AppSettings
         {
             if (!File.Exists(FilePath)) return new AppSettings();
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
-            if (settings == null) return new AppSettings();
+            if (settings == null)
+            {
+                Diagnostics.Info("settings", "配置文件内容为空，本次使用默认设置");
+                return new AppSettings { LoadWarning = "设置文件内容为空，本次使用默认设置" };
+            }
 
             // 旧版本存的是 Ctrl+Alt+S（用户反馈不生效），v2 起升级到 Ctrl+Alt+Shift+D。
             if (settings.Version < 2)
@@ -326,9 +338,24 @@ public sealed class AppSettings
 
             return settings;
         }
-        catch
+        catch (Exception ex)
         {
-            return new AppSettings();
+            // 配置损坏时留一份现场，下一次启动不会再把坏文件当成「用户设置」继续覆盖。
+            string corrupt = FilePath + ".corrupt";
+            try
+            {
+                if (File.Exists(FilePath)) File.Copy(FilePath, corrupt, true);
+            }
+            catch (Exception copyError)
+            {
+                Diagnostics.Write("settings load backup", copyError);
+            }
+
+            Diagnostics.Write("settings load", ex);
+            return new AppSettings
+            {
+                LoadWarning = $"设置文件读取失败，已备份为 {Path.GetFileName(corrupt)}，本次使用默认设置"
+            };
         }
     }
 
@@ -346,9 +373,11 @@ public sealed class AppSettings
             File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(temp, FilePath, true);
         }
-        catch
+        catch (Exception ex)
         {
-            // 设置写不进去不影响本次运行（下次启动回到上次的状态）。
+            // 写不进去不影响本次运行，但下次启动会回到旧状态：必须留日志并让用户知道。
+            Diagnostics.Write("settings save", ex);
+            SaveFailed?.Invoke($"设置未能保存：{ex.Message}");
         }
     }
 }

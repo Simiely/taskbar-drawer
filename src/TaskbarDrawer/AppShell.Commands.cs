@@ -553,7 +553,7 @@ public sealed partial class AppShell
                 MonitorDevice = monitor,
                 HasUntrackedWindows = _stash.HasUntrackedVisibleWindows(monitor),
                 HasExpandedScene = _stash.Groups().Any(g =>
-                    g.Expanded && _stash.MonitorOfGroup(g.Id) == monitor)
+                    g.Expanded && DisplayRules.BelongsTo(monitor, _stash.MonitorOfGroup(g.Id)))
             });
         });
     }

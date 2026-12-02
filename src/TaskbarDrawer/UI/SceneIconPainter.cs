@@ -170,8 +170,9 @@ public sealed class SceneIconPainter : ISceneIconPainter
             source.Freeze();
             return source;
         }
-        catch
+        catch (Exception ex)
         {
+            Diagnostics.Write("scene icon bitmap", ex);
             return null;
         }
     }

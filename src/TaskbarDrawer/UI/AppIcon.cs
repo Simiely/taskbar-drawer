@@ -35,9 +35,10 @@ internal static class AppIcon
             using Bitmap frame = icon.ToBitmap();
             return Resize(frame, size);
         }
-        catch
+        catch (Exception ex)
         {
-            // 资源缺失或 ico 损坏时退回内联画法，托盘不能没有图标。
+            // 资源缺失或 ico 损坏时退回内联画法，托盘不能没有图标；但要留痕便于排查。
+            Diagnostics.Write("tray icon", ex);
             return null;
         }
     }

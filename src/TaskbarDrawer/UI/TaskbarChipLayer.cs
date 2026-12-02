@@ -563,8 +563,9 @@ public sealed class TaskbarChipLayer : IDisposable
             };
             menu.Show(Forms.Cursor.Position);
         }
-        catch
+        catch (Exception ex)
         {
+            Diagnostics.Write("chip menu", ex);
             menu.Dispose();
         }
     }
@@ -624,6 +625,14 @@ public sealed class TaskbarChipLayer : IDisposable
         // 真被压住时抬一次 z 序就够，不必重算整轮布局（省掉每枚胶囊一次带位置尺寸的 SetWindowPos）。
         bool unchanged = _laidOut && !_dirty && _lastHideAll == hideAll && _lastTaskbar == taskbar &&
                          Same(bar, _lastBar) && Same(startAnchor, _lastAnchor);
+        if (!unchanged)
+        {
+            // 布局基线日志：抽 TaskbarAnchor 纯函数前后各跑一遍，比对这一行确认几何没变。
+            Diagnostics.Info("chip anchor",
+                $"taskbar=0x{taskbar.ToInt64():X} bar={bar.Left},{bar.Top},{bar.Right},{bar.Bottom} " +
+                $"anchor={startAnchor.Left},{startAnchor.Top},{startAnchor.Right},{startAnchor.Bottom} " +
+                $"vertical={bar.Height > bar.Width} hideAll={hideAll}");
+        }
         if (unchanged)
         {
             // 监控条是鼠标穿透窗口，WindowFromPoint 命中不到它，不能靠「被压住」判断；
