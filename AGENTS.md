@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-02 · `2e2bfd5`（1.19.0：竖排两行 + 监控告警 + 网卡选择 + 托盘固定）　← 前序：f84d67c
+> 📌 **文档基线**：2026-12-02 · `87f1f5d`（1.19.1：竖排监控左标签右数值）　← 前序：2e2bfd5
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。
