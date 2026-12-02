@@ -19,7 +19,7 @@ related: []
 
 ## 当前状态
 
-- 版本 **1.22.2（未发布）**：走查第 3 轮（scenario-walkthrough）覆盖 1.21–1.22.1 变更面，新增素材 S-25–S-32；修 W-01 内置拖放 / 独立版互斥单向（内置版改为持有 `Local\TaskbarDrop.SingleInstance`）、W-02 刷新间隔非档位值显示不一致；构建 0/0，单测 **285/285**；报告 `docs/walkthrough/report-3.md`，坑 `docs/问题记录/1-22-2-drop-mutex.md`
+- 版本 **1.22.2（已发布）**：走查第 3 轮（scenario-walkthrough）覆盖 1.21–1.22.1 变更面，新增素材 S-25–S-32；修 W-01 内置拖放 / 独立版互斥单向（内置版改为持有 `Local\TaskbarDrop.SingleInstance`）、W-02 刷新间隔非档位值显示不一致；构建 0/0，单测 **285/285**；报告 `docs/walkthrough/report-3.md`，坑 `docs/问题记录/1-22-2-drop-mutex.md`；**tag `v1.22.2` 已推送，Release 已发布**——资产 `TaskbarDrawer-1.22.2-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow run `46840882221` success；本机部署 `D:\Tool\TaskbarDrawer-1.22.2-win-x64`（自启项已指向该目录，启动日志 1.22.2 / 25 个按钮 / 覆盖层启动 / chip anchor 正常）
 - 版本 **1.22.1（已发布）**：代码审核 Wave A + B + C——设置读写失败可见（`.corrupt` 备份 + Toast + 日志）、5 处空 `catch` 补日志、150 ms 合并常量、屏归属统一 `DisplayRules.BelongsTo`、面板热键初始文案不写死、隐藏面板关闭网卡弹层、`chip anchor` 基线日志；抽 `Core/TaskbarAnchor`（胶囊几何纯函数）、`Core/MonitorIntervalRules`（1–10 秒 / 1·2·5 档位）、`UI/ScreenPlacement`（多屏工作区 / DPI）、`UI/StateSignature`（四处签名统一）、`NetworkInterfacePresentation`（网卡文案）；构建 0/0，单测 **285/285**。B2 复核：`Capture` 与 `ExclusionReason` 不是重复准入，保留现状；B3（拆 `Apply`）暂缓，等有具体回归再动；**tag `v1.22.1` 已推送，Release 已发布**——资产 `TaskbarDrawer-1.22.1-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow run `46837075919` success；本机部署 `D:\Tool\TaskbarDrawer-1.22.1-win-x64`（自启项已指向该目录）；走查①多屏与竖排已过（面板拖到副屏可回原位置），高 DPI 待覆盖
 - 版本 **1.22.0**：拖放打开并入主程序（默认开），支持 StartAllBack 竖排任务栏；移除系统监控「紧凑格式」；面板两列排布——监控「网速 | 网卡、CPU | 内存」，开关 2×2「开机自启 | 拖放打开 / 单窗口模式 | 排除管理」；独立版 TaskbarDrop 保留为附件；**tag `v1.22.0` 已推送，GitHub Release 已发布**——资产 `TaskbarDrawer-1.22.0-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`；本机部署 `D:\Tool\TaskbarDrawer-1.22.0-win-x64`（自启项已指向该目录）
 - 版本 **1.21.0**：附件 `attachments/TaskbarDrop` 入库（TaskbarDrop 0.2.2，源码 + SVG 图标 + 独立发布包）；**tag `v1.21.0` 已推送，GitHub Release 已发布**——资产 `TaskbarDrawer-1.21.0-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow success；本机部署 `D:\Tool\TaskbarDrawer-1.21.0-win-x64`；主程序功能未变，拖放能力融合见待办
@@ -114,7 +114,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 - 胶囊 z 序（1.7.1）：实机点几次任务栏 / 点任务栏按钮切几次窗口，看 `logs\app-*.log` 的 `[chip] 被任务栏压住 N 枚 → 已复位 来源=… 耗时=…ms`——`来源=前台切换` 且耗时几十毫秒为正常；出现 `(非事件触发)` 说明有一路事件没覆盖到，需要补触发源
 - UI 用 UI Automation 找元素 + 真实鼠标点击验证；不要用模拟全局热键，会误触发收纳
 - 配置检查：`settings.json` 的 `Version` 应为 9，尺寸 0.90 / 0.55，`SceneBadgeColors` 第 8 项 `#000000`，`SingleWindowExclusions` 第一项是内置 `资源管理器`（默认 `Enabled=true`），`ExcludeExplorerFromSingleWindow` 与它同步
-- 发布产物：`dist\TaskbarDrawer-1.22.1-win-x64.zip`（约 305 KB，SHA256 `a462b67d…f9ed2c7`）与 `dist\TaskbarDrop-0.2.2-win-x64.zip`（约 127 KB，SHA256 `4355a42c…b36199d`），均为框架依赖包，需 .NET 8 Desktop Runtime
+- 发布产物：`dist\TaskbarDrawer-1.22.2-win-x64.zip`（约 305 KB，SHA256 `fcab9c9a…2f5eae`）与 `dist\TaskbarDrop-0.2.2-win-x64.zip`（约 127 KB，SHA256 `c7e8e12e…130951`），均为框架依赖包，需 .NET 8 Desktop Runtime
 
 ## 文档职责
 
