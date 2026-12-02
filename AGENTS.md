@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-02 · `6177b80`（1.20.3：确认 Release 已发布）　← 前序：b549914
+> 📌 **文档基线**：2026-12-02 · `ed70c33`（1.21.0：附件 TaskbarDrop 入库）　← 前序：6177b80
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。
