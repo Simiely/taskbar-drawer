@@ -34,6 +34,12 @@ public sealed class TaskbarChipWindow : Window
     private bool _expanded;
     private bool _hovering;
 
+    /// <summary>
+    /// true = 场景胶囊（可点）；false = 只读统计条（鼠标穿透，不挡任务栏点击）。
+    /// 必须在 <see cref="EnsureReady"/> 之前设置。
+    /// </summary>
+    public bool Interactive { get; init; } = true;
+
     public TaskbarChipWindow()
     {
         WindowStyle = WindowStyle.None;
@@ -90,7 +96,7 @@ public sealed class TaskbarChipWindow : Window
             BorderThickness = new Thickness(0),
             Padding = new Thickness(8, 0, 8, 0),
             Child = panel,
-            Cursor = Cursors.Hand
+            Cursor = Interactive ? Cursors.Hand : Cursors.Arrow
         };
         _root.MouseEnter += (_, _) =>
         {
@@ -148,6 +154,7 @@ public sealed class TaskbarChipWindow : Window
         if (_hwnd != IntPtr.Zero) return;
         _hwnd = new WindowInteropHelper(this).EnsureHandle();
         NativeMethods.ApplyChipStyles(_hwnd);
+        if (!Interactive) NativeMethods.ApplyClickThrough(_hwnd);
         HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
     }
 

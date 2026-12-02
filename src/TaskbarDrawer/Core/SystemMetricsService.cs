@@ -20,6 +20,7 @@ public sealed class SystemMetricsService : IDisposable
     private DateTime _previousAt;
     private bool _hasBaseline;
     private bool _disposed;
+    private DateTime _lastErrorLogAt;
 
     public SystemMetricsService(Dispatcher dispatcher, ISystemMetricsReader reader, Func<DateTime> now = null)
     {
@@ -107,7 +108,13 @@ public sealed class SystemMetricsService : IDisposable
         catch (Exception ex)
         {
             // 计数器读失败（网卡驱动异常 / 系统恢复中）：这一秒跳过，别让监控拖垮主程序。
-            Diagnostics.Write("system metrics", ex);
+            // 按分钟限流：持续失败 1 小时也只有 60 行，不会把日志刷爆。
+            var now = _now();
+            if ((now - _lastErrorLogAt).TotalSeconds >= 60)
+            {
+                _lastErrorLogAt = now;
+                Diagnostics.Write("system metrics", ex);
+            }
         }
     }
 

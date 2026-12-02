@@ -41,7 +41,14 @@ public sealed class AppSettings
     /// <summary>场景标识的 8 色调色板（#RRGGBB）；可在场景编辑里逐个改色，恢复默认即还原这组值。</summary>
     public List<string> SceneBadgeColors { get; set; } = new(SceneBadge.DefaultPalette);
 
-    private const int CurrentVersion = 6;
+    /// <summary>任务栏系统监控：三项独立开关（默认全关）、刷新间隔、紧凑格式。</summary>
+    public bool MonitorCpu { get; set; }
+    public bool MonitorMemory { get; set; }
+    public bool MonitorNetwork { get; set; }
+    public int MonitorIntervalSeconds { get; set; } = 1;
+    public bool MonitorCompact { get; set; }
+
+    private const int CurrentVersion = 7;
 
     /// <summary>当前生效的排除列表：内置资源管理器永远在第一位。</summary>
     public IReadOnlyList<WindowExclusion> Exclusions()
@@ -150,6 +157,10 @@ public sealed class AppSettings
 
             // 调色板补齐成 8 个合法颜色：缺项 / 非法值都落回默认，写回文件时就是干净的。
             settings.SceneBadgeColors = settings.BadgePalette().ToList();
+
+            // 监控刷新间隔只允许 1–10 秒：手改成 0 会变成忙轮询。
+            if (settings.MonitorIntervalSeconds < 1 || settings.MonitorIntervalSeconds > 10)
+                settings.MonitorIntervalSeconds = 1;
             return settings;
         }
         catch

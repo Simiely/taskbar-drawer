@@ -100,6 +100,68 @@ public sealed partial class AppShell
         });
     }
 
+    /// <summary>
+    /// 系统监控：每秒读 CPU / 内存 / 网速，交给胶囊层排在场景胶囊前面。
+    /// 默认全关，面板里勾选后才启动定时器；任何读取异常都由服务吞掉，不影响收纳。
+    /// </summary>
+    private void WireSystemMonitor()
+    {
+        _metrics = new SystemMetricsService(Dispatcher.CurrentDispatcher, new Win32SystemMetricsReader());
+        _metrics.Updated += metrics => Safe("metrics.update", () =>
+            _chips.SetStats(MonitorAny, FormatMonitorText(metrics), MonitorWidthText(), MonitorTooltip));
+        ApplyMonitorSettings();
+    }
+
+    /// <summary>面板勾选 / 改间隔后调用：立即生效，不用重启。</summary>
+    private void ApplyMonitorSettings()
+    {
+        _metrics.IntervalSeconds = _settings.MonitorIntervalSeconds;
+        _metrics.Enabled = MonitorAny;
+        _chips.SetStats(MonitorAny, FormatMonitorText(_metrics.Current), MonitorWidthText(), MonitorTooltip);
+    }
+
+    private void SetMonitorSetting(Action<AppSettings> change)
+    {
+        change(_settings);
+        _settings.Save();
+        ApplyMonitorSettings();
+        _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
+            _settings.MonitorCompact, _settings.MonitorIntervalSeconds);
+    }
+
+    private bool MonitorAny => _settings.MonitorCpu || _settings.MonitorMemory || _settings.MonitorNetwork;
+
+    private string FormatMonitorText(SystemMetrics metrics)
+    {
+        var parts = new List<string>();
+        if (_settings.MonitorNetwork)
+        {
+            string up = SystemMetricsMath.FormatSpeed(metrics.NetUpBytesPerSecond);
+            string down = SystemMetricsMath.FormatSpeed(metrics.NetDownBytesPerSecond);
+            parts.Add($"↑{up} ↓{down}");
+        }
+        if (_settings.MonitorCpu)
+            parts.Add(_settings.MonitorCompact ? $"{metrics.CpuPercent:0}%" : $"CPU {metrics.CpuPercent:0}%");
+        if (_settings.MonitorMemory)
+            parts.Add(_settings.MonitorCompact ? $"{metrics.MemoryPercent:0}%" : $"内存 {metrics.MemoryPercent:0}%");
+        return string.Join("  ", parts);
+    }
+
+    /// <summary>
+    /// 宽度模板：取比常见值更宽的占位（9.99G / 100%），文本每秒变但宽度不变，
+    /// 避免整排胶囊跟着数字左右跳。
+    /// </summary>
+    private string MonitorWidthText()
+    {
+        var parts = new List<string>();
+        if (_settings.MonitorNetwork) parts.Add("↑9.99G ↓9.99G");
+        if (_settings.MonitorCpu) parts.Add(_settings.MonitorCompact ? "100%" : "CPU 100%");
+        if (_settings.MonitorMemory) parts.Add(_settings.MonitorCompact ? "100%" : "内存 100%");
+        return string.Join("  ", parts);
+    }
+
+    private static string MonitorTooltip => "系统监控：网速 / CPU / 内存，每秒刷新（可在主面板关闭）";
+
     /// <summary>任务栏胶囊：左键走规则入口，右键是三个显式命令。</summary>
     private void WireChips()
     {
@@ -198,6 +260,16 @@ public sealed partial class AppShell
         _panel.SingleWindowRequested += value => Safe("panel.singleWindow", () => SetSingleWindowMode(value));
         _panel.ExclusionsRequested += () => Safe("panel.exclusions", OpenExclusionManager);
         _panel.AutoStartRequested += value => Safe("panel.autoStart", () => SetAutoStart(value));
+        _panel.MonitorNetworkRequested += value => Safe("panel.monitorNet",
+            () => SetMonitorSetting(s => s.MonitorNetwork = value));
+        _panel.MonitorCpuRequested += value => Safe("panel.monitorCpu",
+            () => SetMonitorSetting(s => s.MonitorCpu = value));
+        _panel.MonitorMemoryRequested += value => Safe("panel.monitorMem",
+            () => SetMonitorSetting(s => s.MonitorMemory = value));
+        _panel.MonitorCompactRequested += value => Safe("panel.monitorCompact",
+            () => SetMonitorSetting(s => s.MonitorCompact = value));
+        _panel.MonitorIntervalRequested += value => Safe("panel.monitorInterval",
+            () => SetMonitorSetting(s => s.MonitorIntervalSeconds = value));
         _panel.HotkeyChangeRequested += (modifiers, key) => Safe("panel.hotkey", () => ChangeHotkey(modifiers, key));
         _panel.AppIconScaleRequested += value => Safe("panel.appIconSize", () => SetSceneIconSizes(value, null));
         _panel.SceneBadgeScaleRequested += value => Safe("panel.badgeSize", () => SetSceneIconSizes(null, value));

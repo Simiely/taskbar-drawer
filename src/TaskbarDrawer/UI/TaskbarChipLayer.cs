@@ -70,6 +70,13 @@ public sealed class TaskbarChipLayer : IDisposable
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _guard;
     private bool _disposed;
+    private string _statsText = "";
+
+    // 系统监控：贴在托盘旁边，排在场景胶囊前面（横排最左 / 竖排最上）。
+    // 文案每秒变，但宽度按「最宽模板」固定，文本变化只重设内容、不触发整轮重排。
+    private TaskbarChipWindow _stats;
+    private bool _statsVisible;
+    private string _statsWidthText = "";
 
     // 上一次布局的输入：任务栏句柄 / 任务栏与托盘矩形、全屏状态。
     // 句柄也要比：Explorer 重启后任务栏是新窗口，矩形可能一模一样，但新任务栏一定压在最上面。
@@ -249,7 +256,11 @@ public sealed class TaskbarChipLayer : IDisposable
         }
 
         if (_dirty) RepositionAll();
-        else TryRaiseIfBuried("守卫");
+        else
+        {
+            if (_statsVisible) _stats?.Raise();
+            TryRaiseIfBuried("守卫");
+        }
 
         // 守卫到期才清触发时间：别让它跨到下一个 2 s 周期里算出一个离谱的耗时。
         if (--_guardTicks <= 0)
@@ -329,6 +340,37 @@ public sealed class TaskbarChipLayer : IDisposable
 
     /// <summary>溢出胶囊被点击 / 右键选了「打开主面板」。</summary>
     public event Action ShowPanelRequested;
+
+    /// <summary>
+    /// 更新系统监控条：visible=false 隐藏；widthText 是「最宽可能文案」，宽度按它固定，
+    /// 这样每秒刷新数字不会让整排胶囊左右跳。
+    /// </summary>
+    public void SetStats(bool visible, string text, string widthText, string tooltip = null)
+    {
+        if (_disposed) return;
+
+        bool textChanged = _statsText != text;
+        bool layoutChanged = visible != _statsVisible || widthText != _statsWidthText;
+        _statsVisible = visible;
+        _statsText = text ?? "";
+        _statsWidthText = widthText ?? _statsText;
+
+        if (visible && _stats == null)
+        {
+            _stats = new TaskbarChipWindow { Interactive = false };
+            // 只读条款式必须先把 HWND 建出来并加 WS_EX_TRANSPARENT，ShowAt 才会真正显示。
+            _stats.EnsureReady();
+        }
+
+        if (_stats != null)
+        {
+            _stats.SetContent(null, _statsText, tooltip, expanded: false);
+            if (!visible) _stats.HideChip();
+        }
+
+        if (layoutChanged) _dirty = true;
+        else if (textChanged && visible) _stats?.Raise();
+    }
 
     /// <summary>按最新的胶囊清单重排（数量、文案、tooltip 全量刷新）。</summary>
     public void Sync(IReadOnlyList<ChipEntry> entries)
@@ -552,6 +594,9 @@ public sealed class TaskbarChipLayer : IDisposable
                          Same(bar, _lastBar) && Same(startAnchor, _lastAnchor);
         if (unchanged)
         {
+            // 监控条是鼠标穿透窗口，WindowFromPoint 命中不到它，不能靠「被压住」判断；
+            // 每个周期无条件抬一次 z 序（只改 z 序，代价可以忽略）。
+            if (_statsVisible) _stats?.Raise();
             if (TryRaiseIfBuried("定时器")) return;
             if (++_idleTicks < KeepAliveTicks) return;
         }
@@ -565,6 +610,55 @@ public sealed class TaskbarChipLayer : IDisposable
         var tipPlacement = vertical
             ? (TaskbarOnLeftHalf(taskbar, bar) ? PlacementMode.Right : PlacementMode.Left)
             : PlacementMode.Top;
+
+        // 监控条排最前：横排靠托盘最近，竖排最靠上；放不下就只藏监控条，场景胶囊继续排。
+        if (_statsVisible && _stats != null)
+        {
+            _stats.SetTooltipPlacement(tipPlacement);
+            if (hideAll)
+            {
+                _stats.HideChip();
+            }
+            else
+            {
+                int gap = first ? EdgeOffsetPx : GapPx;
+                int widthPx, heightPx, x, y;
+                if (vertical)
+                {
+                    widthPx = Math.Max(MinChipWidthPx, bar.Width - 8);
+                    heightPx = Math.Max(20, Math.Min(32, bar.Width - 24));
+                    x = bar.Left + (bar.Width - widthPx) / 2;
+                    y = anchor.Top - gap - heightPx;
+                    if (y >= bar.Top + 4)
+                    {
+                        anchor = new NativeMethods.RECT { Left = x, Top = y, Right = x + widthPx, Bottom = y + heightPx };
+                        _stats.ShowAt(x, y, widthPx, heightPx);
+                        first = false;
+                    }
+                    else
+                    {
+                        _stats.HideChip();
+                    }
+                }
+                else
+                {
+                    heightPx = Math.Max(20, bar.Height - 12);
+                    widthPx = WidthFor(_statsWidthText, bar.Height);
+                    x = anchor.Left - gap - widthPx;
+                    y = bar.Top + (bar.Height - heightPx) / 2;
+                    if (x >= bar.Left + 4)
+                    {
+                        anchor = new NativeMethods.RECT { Left = x, Top = y, Right = x + widthPx, Bottom = y + heightPx };
+                        _stats.ShowAt(x, y, widthPx, heightPx);
+                        first = false;
+                    }
+                    else
+                    {
+                        _stats.HideChip();
+                    }
+                }
+            }
+        }
 
         foreach (var slot in _slots)
         {
@@ -735,5 +829,8 @@ public sealed class TaskbarChipLayer : IDisposable
             try { slot.Window.Close(); } catch { /* 退出路径不再抛 */ }
         }
         _slots.Clear();
+
+        try { _stats?.Close(); } catch { /* 退出路径不再抛 */ }
+        _stats = null;
     }
 }

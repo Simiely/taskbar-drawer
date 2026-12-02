@@ -31,6 +31,13 @@ public sealed class MainPanelWindow : Window
     private readonly ToggleRow _singleRow;
     private readonly NavRow _exclusionRow;
     private readonly ToggleRow _autoStartRow;
+    private readonly ToggleRow _monitorNetRow;
+    private readonly ToggleRow _monitorCpuRow;
+    private readonly ToggleRow _monitorMemRow;
+    private readonly ToggleRow _monitorCompactRow;
+    private readonly NavRow _monitorIntervalRow;
+    private int _monitorInterval = 1;
+    private static readonly int[] MonitorIntervals = { 1, 2, 5 };
     private readonly TextBlock _stashHotkeyValue;
     private readonly TextBlock _stashEditLabel;
     private readonly TextBlock _status;
@@ -75,6 +82,17 @@ public sealed class MainPanelWindow : Window
         _autoStartRow = new ToggleRow("开机自启", null,
             value => AutoStartRequested?.Invoke(value), "panel.autoStart");
 
+        _monitorNetRow = new ToggleRow("网速", null,
+            value => MonitorNetworkRequested?.Invoke(value), "panel.monitorNet");
+        _monitorCpuRow = new ToggleRow("CPU", null,
+            value => MonitorCpuRequested?.Invoke(value), "panel.monitorCpu");
+        _monitorMemRow = new ToggleRow("内存", null,
+            value => MonitorMemoryRequested?.Invoke(value), "panel.monitorMem");
+        _monitorCompactRow = new ToggleRow("紧凑格式", "只显示数值，不显示标签",
+            value => MonitorCompactRequested?.Invoke(value), "panel.monitorCompact");
+        _monitorIntervalRow = new NavRow("刷新间隔", CycleMonitorInterval, "panel.monitorInterval");
+        _monitorIntervalRow.SetSummary("1 秒");
+
         _stashHotkeyValue = Text("Ctrl+Alt+Shift+D", 11, FontWeights.SemiBold, Theme.TextPrimary);
         _status = Text("", 11, FontWeights.Normal, Theme.TextMuted);
         _status.Margin = new Thickness(2, 10, 0, 0);
@@ -114,6 +132,11 @@ public sealed class MainPanelWindow : Window
     /// <summary>打开右侧的排除管理窗。</summary>
     public event Action ExclusionsRequested;
     public event Action<bool> AutoStartRequested;
+    public event Action<bool> MonitorNetworkRequested;
+    public event Action<bool> MonitorCpuRequested;
+    public event Action<bool> MonitorMemoryRequested;
+    public event Action<bool> MonitorCompactRequested;
+    public event Action<int> MonitorIntervalRequested;
     public event Action<uint, uint> HotkeyChangeRequested;
 
     /// <summary>场景图标里程序原图标的大小（比例 0.55–1.0）。</summary>
@@ -490,6 +513,7 @@ public sealed class MainPanelWindow : Window
         stack.Children.Add(BuildScenes());
         stack.Children.Add(Ui.Divider());
         stack.Children.Add(BuildToggles());
+        stack.Children.Add(BuildMonitor());
         stack.Children.Add(BuildAppearance());
         stack.Children.Add(Ui.Divider());
         stack.Children.Add(BuildHotkeys(stashEdit));
@@ -603,6 +627,46 @@ public sealed class MainPanelWindow : Window
         panel.Children.Add(_exclusionRow.Root);
         panel.Children.Add(_autoStartRow.Root);
         return panel;
+    }
+
+    /// <summary>系统监控：三项开关 + 刷新间隔 + 紧凑格式，默认全关。</summary>
+    private FrameworkElement BuildMonitor()
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+        var title = Text("系统监控", 11, FontWeights.SemiBold, Theme.TextSecondary);
+        title.Margin = new Thickness(2, 0, 0, 0);
+        panel.Children.Add(title);
+
+        _monitorNetRow.Root.Margin = new Thickness(0, 8, 0, 0);
+        _monitorCpuRow.Root.Margin = new Thickness(0, 8, 0, 0);
+        _monitorMemRow.Root.Margin = new Thickness(0, 8, 0, 0);
+        _monitorIntervalRow.Root.Margin = new Thickness(0, 8, 0, 0);
+        _monitorCompactRow.Root.Margin = new Thickness(0, 8, 0, 0);
+        panel.Children.Add(_monitorNetRow.Root);
+        panel.Children.Add(_monitorCpuRow.Root);
+        panel.Children.Add(_monitorMemRow.Root);
+        panel.Children.Add(_monitorIntervalRow.Root);
+        panel.Children.Add(_monitorCompactRow.Root);
+        return panel;
+    }
+
+    private void CycleMonitorInterval()
+    {
+        int next = (Array.IndexOf(MonitorIntervals, _monitorInterval) + 1) % MonitorIntervals.Length;
+        _monitorInterval = MonitorIntervals[next < 0 ? 0 : next];
+        _monitorIntervalRow.SetSummary($"{_monitorInterval} 秒");
+        MonitorIntervalRequested?.Invoke(_monitorInterval);
+    }
+
+    /// <summary>外部同步监控设置：只更新视觉，不回调。</summary>
+    public void SetMonitor(bool network, bool cpu, bool memory, bool compact, int intervalSeconds)
+    {
+        _monitorNetRow.Set(network);
+        _monitorCpuRow.Set(cpu);
+        _monitorMemRow.Set(memory);
+        _monitorCompactRow.Set(compact);
+        _monitorInterval = MonitorIntervals.Contains(intervalSeconds) ? intervalSeconds : 1;
+        _monitorIntervalRow.SetSummary($"{_monitorInterval} 秒");
     }
 
     /// <summary>外观：任务栏合成图标里原图标多大、角上的场景标识多大，随时可调。</summary>

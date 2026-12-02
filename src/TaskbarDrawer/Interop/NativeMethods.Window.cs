@@ -366,6 +366,16 @@ public static partial class NativeMethods
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_TOOLWINDOW));
     }
 
+    /// <summary>
+    /// 只读小条（系统监控）：鼠标穿透，点在它上面等于点下面的任务栏按钮 / 空位。
+    /// 不能给可交互胶囊用——加了就点不到胶囊了。
+    /// </summary>
+    public static void ApplyClickThrough(IntPtr hwnd)
+    {
+        long ex = ExStyle(hwnd);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new IntPtr(ex | WS_EX_TRANSPARENT));
+    }
+
     // ---------- 工作区坐标 ↔ 屏幕坐标 ----------
     // WINDOWPLACEMENT.rcNormalPosition 用的是「工作区坐标」：Windows 只扣掉本显示器上
     // 任务栏 / AppBar 占掉的那一条（rcWork - rcMonitor），<b>不会</b>扣掉显示器在虚拟桌面里的原点。

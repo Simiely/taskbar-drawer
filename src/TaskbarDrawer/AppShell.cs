@@ -27,6 +27,7 @@ public sealed partial class AppShell : IDisposable
     private HwndSource _messageHost;
     private TrayService _tray;
     private TaskbarChipLayer _chips;
+    private SystemMetricsService _metrics;
     private MainPanelWindow _panel;
     private SceneEditorWindow _sceneEditor;
     private string _sceneEditorId;
@@ -84,6 +85,7 @@ public sealed partial class AppShell : IDisposable
         WireSingleWindow();
         WireReattach();
         WireChips();
+        WireSystemMonitor();
         WireHotkeyHost();
         WireTray();
         WireRules();
@@ -100,6 +102,8 @@ public sealed partial class AppShell : IDisposable
         _settings.Save();
         _tray.SetAutoStartChecked(autoStart);
         _panel.SetAutoStart(autoStart);
+        _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
+            _settings.MonitorCompact, _settings.MonitorIntervalSeconds);
         RefreshExclusionManager();
         _panel.SetSceneIconSizes(_settings.SceneAppIconSize, _settings.SceneBadgeSize);
 
@@ -523,6 +527,7 @@ public sealed partial class AppShell : IDisposable
         try { _messageHost?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }
         try { _chips?.Dispose(); } catch { }
+        try { _metrics?.Dispose(); } catch { }
         try
         {
             if (_panel != null)
