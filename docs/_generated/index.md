@@ -35,6 +35,7 @@ related: []
 | [架构说明](../架构.md) | note | active | @simiely | normal | `DEVELOPMENT.md` |
 | [剩余待办的调研与实施建议](../design/backlog-plan.md) | decision | active | @simiely | normal | `docs/handoff.md` |
 | [窗口识别与弹窗归属（终版方案）](../design/window-identity.md) | decision | active | @simiely | normal | `src/TaskbarDrawer/Core/WindowEnumerator.cs` |
+| [1.22 代码审核与场景走查经验（可复用清单）](../经验/1-22-代码审核与走查.md) | note | active | @simiely | normal | `docs/handoff.md` |
 
 ## Reports
 
@@ -73,6 +74,7 @@ related: []
 | `docs.architecture` | [架构说明](../架构.md) | explanation | note | active |
 | `docs.design.backlog-plan` | [剩余待办的调研与实施建议](../design/backlog-plan.md) | explanation | decision | active |
 | `docs.design.window-identity` | [窗口识别与弹窗归属（终版方案）](../design/window-identity.md) | explanation | decision | active |
+| `docs.experience.code-review-walkthrough-1-22` | [1.22 代码审核与场景走查经验（可复用清单）](../经验/1-22-代码审核与走查.md) | explanation | note | active |
 | `docs.handoff` | [交接：进度、待办与发布路径](../handoff.md) | reference | note | active |
 | `docs.index` | [文档索引](../index.md) | reference | index | active |
 | `docs.problems.1-1-1-scene-capsule` | [问题：保存场景后，原编组胶囊消失，切组变成「关闭再打开」（历史记录，1.1.1 已修）](../问题记录/1-1-1-scene-capsule.md) | explanation | pitfall | resolved |

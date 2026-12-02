@@ -90,8 +90,8 @@ python tools/repo-kit/generate.py --root . --check
 
 ## 当前规模
 
-- 页面：28（critical=0）
-- 按 type：explanation=20, reference=8
+- 页面：29（critical=0）
+- 按 type：explanation=21, reference=8
 - 词表版本：2.9.1
 
 ## 详细规则
