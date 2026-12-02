@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-02 · `da81dce`（1.21.0：确认 Release 已发布，本机部署更新）　← 前序：ed70c33
+> 📌 **文档基线**：2026-12-02 · `5e653ad`（1.22.0：拖放打开并入主程序、面板两列、Release 已发布）　← 前序：da81dce
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。
