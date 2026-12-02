@@ -14,6 +14,12 @@ public interface ISceneIconPainter
     bool TryCreate(SceneBadge badge, IntPtr originalBig, IntPtr originalSmall, uint dpi,
         out IntPtr big, out IntPtr small);
 
-    /// <summary>销毁 <see cref="TryCreate"/> 产出的图标句柄。</summary>
+    /// <summary>
+    /// 只画场景标识本身（不给程序图标留位置），给任务栏覆盖图标用。
+    /// 失败返回 <see cref="IntPtr.Zero"/>；成功时句柄归实现所有，用完必须 <see cref="Release"/>。
+    /// </summary>
+    IntPtr CreateBadge(SceneBadge badge, int size);
+
+    /// <summary>销毁 <see cref="TryCreate"/> / <see cref="CreateBadge"/> 产出的图标句柄。</summary>
     void Release(IntPtr icon);
 }

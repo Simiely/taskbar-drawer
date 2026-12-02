@@ -79,6 +79,34 @@ public sealed class SceneIconPainter : ISceneIconPainter
         if (icon != IntPtr.Zero) NativeMethods.DestroyIcon(icon);
     }
 
+    public IntPtr CreateBadge(SceneBadge badge, int size)
+    {
+        try
+        {
+            size = Math.Clamp(size, 8, 96);
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, size, size));
+                double diameter = size * 0.9;
+                DrawBadge(dc, SceneBadge.Coerce(badge),
+                    new Point(size / 2.0, size / 2.0), diameter);
+            }
+
+            var rtb = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(visual);
+            var straight = new FormatConvertedBitmap(rtb, PixelFormats.Bgra32, null, 0);
+            var pixels = new byte[size * size * 4];
+            straight.CopyPixels(pixels, size * 4, 0);
+            return NativeMethods.CreateIconFromPixels(pixels, size, size);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Write("scene badge icon", ex);
+            return IntPtr.Zero;
+        }
+    }
+
     private IntPtr Build(SceneBadge badge, BitmapSource appIcon, int size)
     {
         size = Math.Clamp(size, 8, 96);

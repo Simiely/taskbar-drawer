@@ -40,6 +40,12 @@ public sealed class StashedWindow
     public IntPtr SceneIconSmall { get; set; }
 
     /// <summary>
+    /// 合并任务栏按钮时挂在「应用按钮」上的覆盖图标（本进程创建 / 持有）。
+    /// 与窗口图标不同，SetOverlayIcon 不接管句柄生命周期，显示期间必须一直有效。
+    /// </summary>
+    public IntPtr OverlayIcon { get; set; }
+
+    /// <summary>
     /// 最近一次发出还原请求的时间。Prune 用它异步确认「还原是否真的成功」——
     /// SW_RESTORE / SW_HIDE 都是跨线程投递，调用返回瞬间的可见性不可信。
     /// </summary>
@@ -414,7 +420,12 @@ public sealed class WindowStash
         IntPtr currentSmall = NativeMethods.WindowIcon(item.Handle, big: false);
         if (item.SceneIconBig != IntPtr.Zero &&
             currentBig == item.SceneIconBig && currentSmall == item.SceneIconSmall)
-            return false; // 已经是我们的图标：定时器走到这里时直接跳过，不重画。
+        {
+            // 图标已经是我们的：定时器走到这里不重画，但合并任务栏时覆盖图标可能
+            // 被同组其它窗口或 Explorer 重启清掉，顺手补一次（SetOverlayIcon 很轻）。
+            EnsureOverlay(item);
+            return false;
+        }
 
         if (item.SceneIconBig == IntPtr.Zero)
         {
@@ -447,6 +458,7 @@ public sealed class WindowStash
                 item.SceneIconSmall = small;
                 if (oldBig != IntPtr.Zero) _icons.Release(oldBig);
                 if (oldSmall != IntPtr.Zero) _icons.Release(oldSmall);
+                EnsureOverlay(item);
             }
         }
         finally
@@ -455,6 +467,30 @@ public sealed class WindowStash
             if (ownedSmall) NativeMethods.DestroyIcon(paintSmall);
         }
         return created;
+    }
+
+    /// <summary>
+    /// 合并任务栏按钮时补挂覆盖图标：系统用应用图标，窗口图标上的角标看不见。
+    /// 拆分布局下不做——角标已经画在窗口图标里，再挂一枚会重复。
+    /// </summary>
+    private void EnsureOverlay(StashedWindow item)
+    {
+        if (_icons == null || item.Badge == null || !TaskbarOverlay.IsCombined) return;
+        if (!_gateway.IsWindow(item.Handle) || item.Hidden) return;
+
+        IntPtr icon = _icons.CreateBadge(item.Badge, 16);
+        if (icon == IntPtr.Zero) return;
+
+        string description = item.Badge.Number > 0 ? $"场景 {item.Badge.Number}" : "场景";
+        if (!TaskbarOverlay.SetOverlay(item.Handle, icon, description))
+        {
+            _icons.Release(icon);
+            return;
+        }
+
+        IntPtr old = item.OverlayIcon;
+        item.OverlayIcon = icon;
+        if (old != IntPtr.Zero) _icons.Release(old);
     }
 
     /// <summary>
@@ -509,6 +545,15 @@ public sealed class WindowStash
     private void RemoveSceneIcon(StashedWindow item)
     {
         if (item.SceneIconBig == IntPtr.Zero && item.SceneIconSmall == IntPtr.Zero) return;
+
+        // 覆盖图标与窗口图标是两套槽位：先清任务栏按钮上的那枚，再还原窗口图标。
+        if (item.OverlayIcon != IntPtr.Zero)
+        {
+            if (NativeMethods.IsWindow(item.Handle))
+                TaskbarOverlay.SetOverlay(item.Handle, IntPtr.Zero, null);
+            _icons?.Release(item.OverlayIcon);
+            item.OverlayIcon = IntPtr.Zero;
+        }
 
         if (NativeMethods.IsWindow(item.Handle))
         {
