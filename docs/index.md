@@ -39,5 +39,6 @@ related: []
 
 - [窗口识别模型改造建议](design/window-identity.md) — 两层身份（AUMID + 类名 + 序号）、弹窗准入三道闸、详情窗状态标识
 - [剩余待办的调研与实施建议](design/backlog-plan.md) — 9 项待办逐项检索后的取舍：做 5 项、暂缓 1 项、不做 2 项，含顺序与验收
+- [关键坑全文（25 条）](design/pitfalls.md) — 入口 AGENTS.md 只留 5 条必读坑，其余全文与编号放这里
 
 新增跨模块文档时放在 `docs/` 并带 frontmatter，格式见 `_template.md`。

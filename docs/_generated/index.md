@@ -22,6 +22,7 @@ related: []
 
 | 页面 | kind | status | owner | tier | source |
 |---|---|---|---|---|---|
+| [关键坑全文（25 条，从 AGENTS.md 移出）](../design/pitfalls.md) | note | active | @simiely | normal | `AGENTS.md` |
 | [交接：进度、待办与发布路径](../handoff.md) | note | active | @simiely | normal | `DEVELOPMENT.md` |
 | [文档索引](../index.md) | index | active | @simiely | normal | `README.md` |
 | [附件：TaskbarDrop（任务栏拖放）](../附件-taskbar-drop.md) | note | active | @simiely | normal | `attachments/TaskbarDrop/README.md` |
@@ -73,6 +74,7 @@ related: []
 |---|---|---|---|---|
 | `docs.architecture` | [架构说明](../架构.md) | explanation | note | active |
 | `docs.design.backlog-plan` | [剩余待办的调研与实施建议](../design/backlog-plan.md) | explanation | decision | active |
+| `docs.design.pitfalls` | [关键坑全文（25 条，从 AGENTS.md 移出）](../design/pitfalls.md) | reference | note | active |
 | `docs.design.window-identity` | [窗口识别与弹窗归属（终版方案）](../design/window-identity.md) | explanation | decision | active |
 | `docs.experience.code-review-walkthrough-1-22` | [1.22 代码审核与场景走查经验（可复用清单）](../经验/1-22-代码审核与走查.md) | explanation | note | active |
 | `docs.handoff` | [交接：进度、待办与发布路径](../handoff.md) | reference | note | active |
