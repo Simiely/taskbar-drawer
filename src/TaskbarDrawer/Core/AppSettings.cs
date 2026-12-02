@@ -327,8 +327,7 @@ public sealed class AppSettings
             settings.SceneBadgeColors = settings.BadgePalette().ToList();
 
             // 监控刷新间隔只允许 1–10 秒：手改成 0 会变成忙轮询。
-            if (settings.MonitorIntervalSeconds < 1 || settings.MonitorIntervalSeconds > 10)
-                settings.MonitorIntervalSeconds = 1;
+            settings.MonitorIntervalSeconds = MonitorIntervalRules.Normalize(settings.MonitorIntervalSeconds);
 
             // 网卡键只接受空字符串或合法 GUID；手改成乱码时回退自动，避免一直选不中。
             if (!string.IsNullOrWhiteSpace(settings.MonitorNetworkInterface) &&

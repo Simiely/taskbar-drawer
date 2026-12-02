@@ -51,11 +51,11 @@ public sealed class SystemMetricsService : IDisposable
         }
     }
 
-    /// <summary>刷新间隔（秒），夹在 1–10。</summary>
+    /// <summary>刷新间隔（秒），夹在 1–10（规则见 <see cref="MonitorIntervalRules"/>）。</summary>
     public int IntervalSeconds
     {
         get => (int)_timer.Interval.TotalSeconds;
-        set => _timer.Interval = TimeSpan.FromSeconds(Math.Clamp(value, 1, 10));
+        set => _timer.Interval = TimeSpan.FromSeconds(MonitorIntervalRules.Normalize(value));
     }
 
     /// <summary>

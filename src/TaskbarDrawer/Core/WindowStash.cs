@@ -92,7 +92,12 @@ public sealed class WindowStash
     public int GroupIdOf(IntPtr hwnd)
         => _items.TryGetValue(hwnd.ToInt64(), out var item) ? item.GroupId : 0;
 
-    /// <summary>记录隐藏前的位置（不隐藏）；不合格的窗口返回 null。</summary>
+    /// <summary>
+    /// 记录隐藏前的位置（不隐藏）；不合格的窗口返回 null。
+    /// 注意：这里只做「快照时的最小校验」，不是准入规则的第二个副本——
+    /// 调用方（StashAllService / TryReattach）已经先过 <see cref="WindowEnumerator.ExclusionReason"/>，
+    /// 且 Describe 拿不到 owner / NOACTIVATE / 挂起状态；在这里补跨进程检查只会放大竞态。
+    /// </summary>
     public StashedWindow Capture(IntPtr hwnd, int groupId)
     {
         if (hwnd == IntPtr.Zero) return null;

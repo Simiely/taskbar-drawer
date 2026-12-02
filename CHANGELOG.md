@@ -7,6 +7,10 @@
 - 事件合并 150 ms 抽成常量 `EventFlushMs` / `ReattachMergeMs`；屏归属比较统一走 `DisplayRules.BelongsTo`
 - 主面板热键初始文案不再写死（等 AppShell 写入真实热键）；隐藏面板 / Esc 时关闭网卡弹层，避免 1 s 刷新定时器空转
 - 新增胶囊锚点基线日志 `chip anchor`（任务栏 / 托盘矩形、横竖排、全屏让位），为下一步抽 `TaskbarAnchor` 做前后对比
+- **Wave B（模块化，不注入网关）**：抽 `Core/TaskbarAnchor`——横竖排、托盘锚点、同屏全屏让位、槽位递推变纯函数，胶囊层只剩 `ShowAt`，新增 13 项几何用例
+- 抽 `Core/MonitorIntervalRules`：配置夹取（1–10 秒）、面板档位（1 / 2 / 5 秒）、摘要文案三处收敛，新增 12 项用例
+- 复核「两套窗口准入」：`WindowStash.Capture` 只做快照校验，调用方已先过 `ExclusionReason`，不构成重复准入；补注释说明后保留现状
+- 热键合法性本就由 `HotkeyManager` 注册结果统一判定，无重复规则，不做额外抽象
 
 ## 1.22.0 — 2026-12-02
 

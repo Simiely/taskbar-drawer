@@ -47,7 +47,6 @@ public sealed class MainPanelWindow : Window
     private int _monitorInterval = 1;
     private string _networkInterfaceId = NetworkInterfaceRules.Automatic;
     private IReadOnlyList<NetworkInterfaceSample> _networkInterfaces = Array.Empty<NetworkInterfaceSample>();
-    private static readonly int[] MonitorIntervals = { 1, 2, 5 };
     private readonly TextBlock _stashHotkeyValue;
     private readonly TextBlock _stashEditLabel;
     private readonly TextBlock _status;
@@ -734,9 +733,8 @@ public sealed class MainPanelWindow : Window
 
     private void CycleMonitorInterval()
     {
-        int next = (Array.IndexOf(MonitorIntervals, _monitorInterval) + 1) % MonitorIntervals.Length;
-        _monitorInterval = MonitorIntervals[next < 0 ? 0 : next];
-        _monitorIntervalRow.SetSummary($"{_monitorInterval} 秒");
+        _monitorInterval = MonitorIntervalRules.Next(_monitorInterval);
+        _monitorIntervalRow.SetSummary(MonitorIntervalRules.Describe(_monitorInterval));
         MonitorIntervalRequested?.Invoke(_monitorInterval);
     }
 
@@ -749,8 +747,10 @@ public sealed class MainPanelWindow : Window
         _monitorNetRow.Set(network);
         _monitorCpuRow.Set(cpu);
         _monitorMemRow.Set(memory);
-        _monitorInterval = MonitorIntervals.Contains(intervalSeconds) ? intervalSeconds : 1;
-        _monitorIntervalRow.SetSummary($"{_monitorInterval} 秒");
+        _monitorInterval = MonitorIntervalRules.Options.Contains(intervalSeconds)
+            ? intervalSeconds
+            : MonitorIntervalRules.MinSeconds;
+        _monitorIntervalRow.SetSummary(MonitorIntervalRules.Describe(_monitorInterval));
     }
 
     /// <summary>外部同步可选网卡列表（打开面板时刷新）；循环顺序与摘要随之更新。</summary>

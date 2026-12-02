@@ -608,15 +608,15 @@ public sealed class TaskbarChipLayer : IDisposable
         EnsureLocationHook(taskbar);
 
         // 只有全屏窗口和任务栏在同一块屏时才让位：副屏全屏游戏不该把主屏胶囊也藏起来。
-        string fullscreenDevice = FullscreenForegroundDevice();
-        bool hideAll = fullscreenDevice != null &&
-                       fullscreenDevice == NativeMethods.MonitorDeviceOf(taskbar);
+        bool hideAll = TaskbarAnchor.ShouldHideAll(
+            FullscreenForegroundDevice(), NativeMethods.MonitorDeviceOf(taskbar));
 
         // 贴在托盘区旁边；拿不到托盘区时退回任务栏末端。
-        var anchor = bar;
-        IntPtr tray = NativeMethods.FindWindowExW(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
-        if (tray != IntPtr.Zero && NativeMethods.GetWindowRect(tray, out var trayRect) && !trayRect.IsEmpty)
-            anchor = trayRect;
+        NativeMethods.RECT? tray = null;
+        IntPtr trayWindow = NativeMethods.FindWindowExW(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
+        if (trayWindow != IntPtr.Zero && NativeMethods.GetWindowRect(trayWindow, out var trayRect))
+            tray = trayRect;
+        var anchor = TaskbarAnchor.Start(bar, tray);
 
         // 循环里会改写 anchor（逐枚往上 / 往左叠），先留一份起始锚点用于比对。
         NativeMethods.RECT startAnchor = anchor;
@@ -644,7 +644,7 @@ public sealed class TaskbarChipLayer : IDisposable
         _idleTicks = 0;
         _triggerAt = default;
 
-        bool vertical = bar.Height > bar.Width;
+        bool vertical = TaskbarAnchor.IsVertical(bar);
         bool first = true;
 
         // 提示框方向：横排弹上方；竖排弹到屏幕内侧，别压住相邻那枚胶囊。
@@ -680,40 +680,21 @@ public sealed class TaskbarChipLayer : IDisposable
             else
             {
                 int gap = first ? EdgeOffsetPx : GapPx;
-                int widthPx, heightPx, x, y;
-                if (vertical)
+                int widthPx = vertical
+                    ? Math.Max(MinChipWidthPx, bar.Width - 8)
+                    : WidthFor(_statsWidthText, bar.Height);
+                int heightPx = vertical
+                    ? VerticalStatsHeight(wanted)
+                    : Math.Max(20, bar.Height - 12);
+                if (TaskbarAnchor.Next(anchor, bar, widthPx, heightPx, gap) is { } placed)
                 {
-                    widthPx = Math.Max(MinChipWidthPx, bar.Width - 8);
-                    heightPx = VerticalStatsHeight(wanted);
-                    x = bar.Left + (bar.Width - widthPx) / 2;
-                    y = anchor.Top - gap - heightPx;
-                    if (y >= bar.Top + 4)
-                    {
-                        anchor = new NativeMethods.RECT { Left = x, Top = y, Right = x + widthPx, Bottom = y + heightPx };
-                        _stats.ShowAt(x, y, widthPx, heightPx);
-                        first = false;
-                    }
-                    else
-                    {
-                        _stats.HideChip();
-                    }
+                    anchor = placed;
+                    _stats.ShowAt(placed.Left, placed.Top, widthPx, heightPx);
+                    first = false;
                 }
                 else
                 {
-                    heightPx = Math.Max(20, bar.Height - 12);
-                    widthPx = WidthFor(_statsWidthText, bar.Height);
-                    x = anchor.Left - gap - widthPx;
-                    y = bar.Top + (bar.Height - heightPx) / 2;
-                    if (x >= bar.Left + 4)
-                    {
-                        anchor = new NativeMethods.RECT { Left = x, Top = y, Right = x + widthPx, Bottom = y + heightPx };
-                        _stats.ShowAt(x, y, widthPx, heightPx);
-                        first = false;
-                    }
-                    else
-                    {
-                        _stats.HideChip();
-                    }
+                    _stats.HideChip();
                 }
             }
         }
@@ -729,52 +710,22 @@ public sealed class TaskbarChipLayer : IDisposable
             }
 
             int gap = first ? EdgeOffsetPx : GapPx;
-            int widthPx, heightPx, x, y;
-            if (vertical)
+            // 竖排固定两行（标识 + 3 字名字），完整名字在 tooltip 里。
+            slot.Window.SetLayout(vertical, vertical ? Shorten(slot.Text, 3) : null);
+            int widthPx = vertical
+                ? Math.Max(MinChipWidthPx, bar.Width - 8)
+                : WidthFor(slot.Text, bar.Height, slot.Badge != null);
+            int heightPx = vertical ? VerticalChipHeight : Math.Max(20, bar.Height - 12);
+
+            if (TaskbarAnchor.Next(anchor, bar, widthPx, heightPx, gap) is not { } placed)
             {
-                // 竖排任务栏：宽度吃满任务栏内宽，胶囊从托盘上方往上叠；
-                // 固定两行（标识 + 3 字名字），完整名字在 tooltip 里。
-                slot.Window.SetLayout(vertical: true, Shorten(slot.Text, 3));
-                widthPx = Math.Max(MinChipWidthPx, bar.Width - 8);
-                heightPx = VerticalChipHeight;
-                x = bar.Left + (bar.Width - widthPx) / 2;
-                y = anchor.Top - gap - heightPx;
-                if (y < bar.Top + 4)
-                {
-                    slot.Window.HideChip();
-                    continue;
-                }
-                anchor = new NativeMethods.RECT
-                {
-                    Left = x,
-                    Top = y,
-                    Right = x + widthPx,
-                    Bottom = y + heightPx
-                };
-            }
-            else
-            {
-                slot.Window.SetLayout(vertical: false);
-                heightPx = Math.Max(20, bar.Height - 12);
-                widthPx = WidthFor(slot.Text, bar.Height, slot.Badge != null);
-                x = anchor.Left - gap - widthPx;
-                y = bar.Top + (bar.Height - heightPx) / 2;
-                if (x < bar.Left + 4)
-                {
-                    // 任务栏已经排不下：宁可少显示，也不压到「开始」按钮上。
-                    slot.Window.HideChip();
-                    continue;
-                }
-                anchor = new NativeMethods.RECT
-                {
-                    Left = x,
-                    Top = y,
-                    Right = x + widthPx,
-                    Bottom = y + heightPx
-                };
+                // 任务栏已经排不下：宁可少显示，也不压到「开始」按钮上。
+                slot.Window.HideChip();
+                continue;
             }
 
-            slot.Window.ShowAt(x, y, widthPx, heightPx);
+            anchor = placed;
+            slot.Window.ShowAt(placed.Left, placed.Top, widthPx, heightPx);
             first = false;
         }
 
