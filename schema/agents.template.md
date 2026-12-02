@@ -91,3 +91,11 @@ python tools/repo-kit/generate.py --root . --check
 
 - 进度、待办与发布路径在 [docs/handoff.md](docs/handoff.md)，开工前先读；规则与坑仍以本文件为准
 - 再扩写超过 150 词时按 knowledge-base 单项目规范拆到 `docs/`，用 @引用 加载
+
+## 相关知识点
+
+- 隐藏 vs 最小化：[[K-0042]]
+- 作用范围不确定时 fail-closed：[[K-0043]]
+- 状态机不直接调系统 API：[[K-0044]]
+- 版本号单一事实源：[[K-0045]]
+- 窗口位置恢复前夹回可见区域：[[K-0046]]

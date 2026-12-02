@@ -32,3 +32,5 @@ related: []
 - 解决：新增 `AppShell.FinishSceneOpen(groupId)`（置前 + `SingleWindowMode.ApplyNow`）作为唯一收尾点，三处调用 + 启动出来的窗口在接管时补一次；置前目标改由纯规则 `SceneFocusRules.Pick` 决定（优先 `ForegroundBefore`，否则第一个刚还原的窗口）；最小化改 `SW_SHOWMINNOACTIVE`。
 - 预防：**「状态恢复」和「恢复之后该发生什么」要放在同一个收尾函数里**，否则抑制窗口（`SuspendTemporarily`）会把两者一起吃掉。凡是「只在事件里做的事」，被抑制之后必须有显式的补跑入口——`ApplyNow` 就是那个入口。
 - 附带修掉的状态机问题：往「收起中」的场景追加窗口会让整组翻成「已展开」（新增 `StashSingle` 保持收起）；快照写盘失败仍建场景（违反坑 4，改为 `SaveFrom` 返回 null 并放回窗口）。
+
+- 知识点：[[K-0038]]

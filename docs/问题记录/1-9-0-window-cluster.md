@@ -31,3 +31,5 @@ related: []
 - 解决：准入只看 `GetWindow(hwnd, GW_OWNER) == 0`（`WS_EX_APPWINDOW` 豁免，**不是** `GA_ROOTOWNER`——见 1.13.4）；配对候选、追加列表同样排除 owned；快照落盘前再判一次。**必须连带处理隐藏**：`SW_HIDE` 主窗口不会联动 owned 窗口（系统只在最小化 / 销毁时联动），所以收纳时把同簇可见弹窗一起藏（`StashedWindow.OwnedHidden`），展开 / 删除场景 / 退出时放回，崩溃恢复时也补放一次。关闭只对簇主发 `WM_CLOSE`，并跳过「根 owner 也在本组」的句柄。
 - 预防：凡是「这个窗口算不算用户的窗口」的判断，只有一个出处（`WindowEnumerator.ExclusionReason`），枚举和 `--probe` 共用；新增一条规则时同步给 `--probe` 加一类原因，误杀才能一眼定位。
 - 一个反直觉的点：`WS_EX_APPWINDOW` 的语义是「当作没有 owner」。WinForms 默认窗体会带上这个样式，所以「有 owner 但要上任务栏」的窗口本来就该算窗口——豁免不是补丁，是系统语义。
+
+- 知识点：[[K-0039]]

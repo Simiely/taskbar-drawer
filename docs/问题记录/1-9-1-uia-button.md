@@ -31,3 +31,5 @@ related: []
 - 嵌套按钮是安全的：卡片行现在是 `Button`，里面还套着「详情」。内层 `ButtonBase` 在 `MouseLeftButtonDown` 就把事件标记 handled 并捕获鼠标，外层收不到、`IsPressed` 不成立，点「详情」不会顺带触发整行开合。
 - 视觉怎么验：`RenderTargetBitmap` 把三个窗导出 PNG，和「改造前的 `Border` 版」并排看。这比"应该差不多"可靠——按钮底色 / 圆角 / 内边距这种差异肉眼在小图上很难发现。
 - 预防：UI 里凡是「可点的东西」，一律走 `Ui.ActionButton` / `Ui.CardButton` / `Ui.DangerButton`，不要手搓 `Border` + `MouseLeftButtonUp`。手搓的代价不是样式不一致，而是**这个控件对自动化和读屏永久隐身**。
+
+- 知识点：[[K-0040]]

@@ -30,3 +30,5 @@ related: []
 - 修法分两层：`Detach` 复用 `WindowIdentity.Candidate` / `AssignOrdinals` / `Pair`（与还原配对、详情窗「已打开」判定同一套规则）；`UpdateSnapshot` 降级为**只刷新矩形 / 最大化 / 显示器**，永不改 `group.Windows`
 - 兼容：旧快照没有身份字段时，`Pair` 与 `SceneEdit.IdentityKey` 都会退回旧键 / 矩形，行为与 1.11.0 之前一致；`Suppressed` 双键并存，旧数据不需要迁移
 - 验证：真实窗口夹具用 `TASKBAR_DRAWER_HOME` 隔离数据，改标题后 `Detach` 仍摘对成员；再故意把窗口 `Adopt` 回旧运行时组跑 `UpdateSnapshot`，磁盘快照仍只有 1 项
+
+- 知识点：[[K-0037]]

@@ -30,3 +30,5 @@ related: []
 - 解决：`Core/SceneReattach` 算出快照里缺了哪一项、把新窗口认回缺失项；`SceneService.TryReattach` 由全局 `EVENT_OBJECT_SHOW` 驱动（150 ms 合并），`ReclaimVisible` 在展开入口（`Restore` / `ExpandLatest` / `ExpandAll`）兜底。配对刻意不用位次——少一个成员后位次会整体前移，会把还开着的认成被关掉的。
 - 竞态：单窗口模式必须先 `ClaimForeground` 再判定，否则新窗口会被当成「场景外窗口」，把整个场景收回胶囊。
 - 边界：收起中的场景不在 SHOW 时接入（避免把用户刚打开的程序藏掉），只在展开时认领。
+
+- 知识点：[[K-0041]]
