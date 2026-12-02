@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-02 · `6bcd77f`（1.22.2：走查第 3 轮修复拖放互斥与间隔显示、Release 已发布）　← 前序：57ba427
+> 📌 **文档基线**：2026-12-02 · `7c74c9f`（1.22.2：走查修复 + 代码审核 / 走查经验清单）　← 前序：6bcd77f
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。
