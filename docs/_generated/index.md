@@ -58,6 +58,7 @@ related: []
 | [问题：保存场景后，原编组胶囊消失，切组变成「关闭再打开」（历史记录，1.1.1 已修）](../问题记录/1-1-1-scene-capsule.md) | medium | 保存场景后原编组胶囊消失，点场景胶囊走关闭再打开而不是隐藏 / 展开。 | `docs.architecture` | resolved |
 | [问题：窗口关掉了，胶囊上的数字要等 2.5 s；「已关闭 N 个」也是假的（1.10.0）](../问题记录/1-10-0-events.md) | medium | 结束场景成员的进程后胶囊计数要等 2.5 秒；关闭窗口弹保存框却仍报「已关闭 N 个」。 | `docs.architecture` | resolved |
 | [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md) | medium | README 承诺再点收起，实际点击无反应。 | `docs.architecture` | resolved |
+| [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | medium | 网卡菜单里点某块网卡偶尔没反应，需要点两次；鼠标悬停时行会闪烁。 | `docs.architecture` | resolved |
 | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | medium | 胶囊截图和任务栏一致但点不到，持续 0–30 秒。 | `docs.architecture` | resolved |
 | [问题：补 AutomationId 补了个寂寞——Border 在 UIA 里是透明的（1.9.1）](../问题记录/1-9-1-uia-button.md) | medium | 给面板 / 详情窗的点击控件挂 AutomationId，UIA 树里一个都找不到。 | `docs.architecture` | resolved |
 
@@ -76,6 +77,7 @@ related: []
 | `docs.problems.1-13-7-remove-window` | [问题：移除的窗口又被关场景写回快照（1.13.7）](../问题记录/1-13-7-remove-window.md) | explanation | pitfall | resolved |
 | `docs.problems.1-14-0-reattach` | [问题：场景里的程序关掉再打开，运行中的场景认不回来（1.14.0）](../问题记录/1-14-0-reattach.md) | explanation | pitfall | resolved |
 | `docs.problems.1-2-1-group-chip` | [问题：编组胶囊展开后，再点没反应（历史记录，1.2.1 已修；GroupChip 已在 1.5.0 删除）](../问题记录/1-2-1-group-chip.md) | explanation | pitfall | resolved |
+| `docs.problems.1-20-1-network-menu-rebuild` | [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | explanation | pitfall | resolved |
 | `docs.problems.1-20-3-scene-reclaim` | [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-0-chip-not-clickable` | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-1-chip-zorder` | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | explanation | pitfall | resolved |
