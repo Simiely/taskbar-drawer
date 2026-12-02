@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 不引用 Windows SDK 投影：避免单文件里捆绑 23.7MB 的 Microsoft.Windows.SDK.NET.dll -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- UIAutomationClient 位于 WindowsDesktop.App.WPF 共享框架，仅编译引用，运行时按需加载 -->
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\taskbar-drop.ico</ApplicationIcon>
+    <Version>0.2.2</Version>
+    <AssemblyName>TaskbarDrop</AssemblyName>
+    <RootNamespace>TaskbarDrop</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 托盘运行时读取同一份多尺寸 ico -->
+    <EmbeddedResource Include="Assets\taskbar-drop.ico" LogicalName="TaskbarDrop.tray.ico" />
+  </ItemGroup>
+</Project>

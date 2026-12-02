@@ -24,11 +24,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $zip = Get-ChildItem dist -Filter "TaskbarDrawer-*-win-x64.zip" | Select-Object -First 1
-          if (-not $zip) { throw "package not found" }
+          $zips = Get-ChildItem dist -Filter "*-win-x64.zip"
+          if ($zips.Count -lt 2) { throw "expected TaskbarDrawer and TaskbarDrop packages" }
+          $paths = $zips | ForEach-Object { $_.FullName }
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            Write-Host "release $tag already exists; keep the uploaded asset"
+            Write-Host "release $tag already exists; upload missing assets"
+            gh release upload $tag $paths --clobber
             exit 0
           }
-          gh release create $tag $zip.FullName --title "TaskbarDrawer $tag" --generate-notes
+          gh release create $tag $paths --title "TaskbarDrawer $tag" --generate-notes

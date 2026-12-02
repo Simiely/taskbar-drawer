@@ -12,6 +12,7 @@
 - .NET 8（`net8.0-windows`）/ C# 12 / x64 / WPF 纯代码 UI（无 XAML）
 - WinForms 仅用于托盘 `NotifyIcon`；csproj 移除了 `System.Windows.Forms`、`System.Drawing` 的隐式 using，避免与 WPF 类型撞名（文件里用 `using Forms = System.Windows.Forms;`）
 - 单文件、框架依赖发布（`--self-contained false`），依赖 .NET 8 Desktop Runtime
+- 附件 `attachments/TaskbarDrop`：WinForms + UIAutomationClient 的独立小工具（`net8.0-windows`），不参与主程序编译，随 Release 单独发布 zip；拖放能力尚未接入主程序
 - `app.manifest`：`asInvoker` + PerMonitorV2
 
 ## 关键坑
@@ -76,6 +77,8 @@ dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release
 
 dotnet publish src/TaskbarDrawer/TaskbarDrawer.csproj -c Release -r win-x64 `
   --self-contained false -p:PublishSingleFile=true -o publish
+
+dotnet build attachments/TaskbarDrop/TaskbarDrop.csproj -c Release
 
 .\publish\TaskbarDrawer.exe --probe
 ```

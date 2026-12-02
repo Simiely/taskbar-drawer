@@ -14,6 +14,7 @@
 
 - [交接：进度、待办与发布路径](./docs/handoff.md) — 接手必读：当前版本与提交、已完成主线、发布与验收流程、文档维护入口。
 - [文档索引](./docs/index.md) — 项目入口：用户说明、项目规则、开发文档与版本历史的导航。
+- [附件：TaskbarDrop（任务栏拖放）](./docs/附件-taskbar-drop.md) — 仓库附属工具：把文件拖到任务栏图标上用对应应用打开，含源码位置、构建发布、数据与边界。
 - [走查能力清单](./docs/walkthrough/capabilities.md) — 按 scenario-walkthrough 步骤 1 盘点 taskbar-drawer 的真实能力（C-01…C-28）与入口，作为素材生成的唯一依据。
 - [走查素材与覆盖矩阵](./docs/walkthrough/scenarios.md) — 第 1 / 2 轮走查的 24 条操作链素材（S-01…S-24）与覆盖矩阵，含单窗口模式、系统监控、网卡选择与场景重启认领。
 

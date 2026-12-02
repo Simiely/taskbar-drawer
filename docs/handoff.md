@@ -19,6 +19,7 @@ related: []
 
 ## 当前状态
 
+- 版本 **1.21.0**：附件 `attachments/TaskbarDrop` 入库（TaskbarDrop 0.2.2，源码 + SVG 图标 + 独立发布包）；主程序功能未变，拖放能力融合见待办
 - 版本 **1.20.3**（main 已推送；1.20.3 最后一处功能修复是 `12b47a9`，文档收尾提交在其后；本机部署 `D:\Tool\TaskbarDrawer-1.20.3-win-x64`；**tag `v1.20.3` 已推送，GitHub Release 已发布**——`TaskbarDrawer v1.20.3`，资产 `TaskbarDrawer-1.20.3-win-x64.zip`，release workflow run `46812835584` success）
 - 1.17–1.20.3：系统监控（CPU / 内存 / 网速）、竖排任务栏两行适配、单网卡统计 + 面板网卡菜单实时上下行、CPU / 内存 ≥ 80% 红色、托盘图标固定、场景重启认领；单测 **223/223**
 - 1.16.1：修「排除管理里看不到 / 加不进已打开的窗口」——打开即展开候选列表（`ExpandPicker`），展开时按内容撑高窗口（上限为所在屏工作区）并滚到列表开头；与场景详情互斥、首次打开后 `Activate`。新增 `[exclusions]` 日志：刷新记录规则数 / 候选数，添加请求记入参、跳过 / 失败 / 落盘各一行。**复测先看日志里的 `候选=N`**：N=0 才说明枚举有问题，否则是界面可见性
@@ -67,6 +68,7 @@ P0：
 
 P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-plan.md)，不要再逐条重新评估）：
 
+- [ ] **融合 TaskbarDrop 的拖放能力**：附件已入库（`attachments/TaskbarDrop`，0.2.2），但尚未接入主程序。需要定入口（托盘开关 / 主面板）、默认值、与场景收纳的交互，以及 UWP 执行别名的边界；融合后附件只保留历史版本
 - [x] 拆分 `AppShell`（1.8.0）：1286 行 → `AppShell.cs` 365（组合根 / 生命周期 / 装配顺序）/ `AppShell.Commands.cs` 652（命令实现）/ `AppShell.Wiring.cs` 361（入口接线与窗口管理）。约 40 处事件订阅按入口收进 7 个 `Wire*`，装配顺序从「语句顺序」变成显式契约
 - [x] **S1**（1.9.1）：`HelpWindow` 高度上限（W-13）+ 关键控件 `AutomationId`。**补 ID 之前必须先换控件**——`Border` 没有 automation peer，ID 挂上去 UIA 也读不到；现在是 `Button` + `ControlTemplate`，验收用临时离屏夹具（不入库）查 UIA 树（面板 22 / 详情窗 14 / 说明窗 5 个带 ID 元素），并导出 PNG 与原 `Border` 版对照外观；重建方法见 [DEVELOPMENT](../DEVELOPMENT.md) 三、关键问题
 - [x] **S2**（1.10.0）：`Prune` 事件驱动 + 关闭计数合并（B-1 + B-2）。`Core/WindowEventWatcher` 按被跟踪进程装钩子（`idProcess` 是注册期过滤，一个进程一个钩子），事件合并 150 ms 后对账；图标重贴没有事件（`WM_SETICON` 不发 WinEvent），拆成独立 5 s 定时器；`WorkspaceService.Close` 改为交句柄、`CloseReport` 延时复核实际关掉几个。实测 Hide/Show 5 ms、销毁 16–24 ms
@@ -93,8 +95,8 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 ## 发布流程
 
 - 源码目录：`E:\lattice\代码\taskbar-drawer`（直接 git push；认证走 Windows 凭据管理器或一次性请求头，不要把 token 写进文件）
-- 本地发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1`（PowerShell 7 可用 `pwsh tools/release.ps1`）——校验版本 / 干净工作区 → build + test → `dotnet publish` 单文件 → 写 `使用说明.txt` + `LICENSE.txt` → `dist\TaskbarDrawer-<版本>-win-x64.zip`，输出 SHA256
-- 版本与资产命名沿用 `v{版本}`：Release 标题 `TaskbarDrawer v{版本}`，资产 `TaskbarDrawer-{版本}-win-x64.zip`（框架依赖单文件 exe + 中文使用说明 + LICENSE），正文按「主要变化 / 下载 / 验证」三段写
+- 本地发布：`powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1`（PowerShell 7 可用 `pwsh tools/release.ps1`）——校验版本 / 干净工作区 → build + test → `dotnet publish` 单文件 → 写 `使用说明.txt` + `LICENSE.txt` → `dist\TaskbarDrawer-<版本>-win-x64.zip`；同时构建附件并生成 `dist\TaskbarDrop-<版本>-win-x64.zip`，输出两个 SHA256
+- 版本与资产命名沿用 `v{版本}`：Release 标题 `TaskbarDrawer v{版本}`，资产 `TaskbarDrawer-{版本}-win-x64.zip` + `TaskbarDrop-{版本}-win-x64.zip`（均为框架依赖单文件 exe + 中文使用说明 + LICENSE），正文按「主要变化 / 下载 / 验证」三段写
 - 发布：本地干净后 `git push origin main`；打 tag `v{版本}` 并推送，`.github/workflows/release.yml` 会自动构建/上传；也可以本地 `gh release create`（token 从 Windows 凭据管理器读取，不要写进文件）
 - 文档基线：发版后把 `schema/agents.template.md` 的「文档基线」行更新成最新提交 hash，重新生成 `AGENTS.md`，并回填 knowledge-base `用户库/仓库盘点表.md`
 - 历史备注：1.13.8 入库时 `git push` 不通，曾用 GitHub Data API Squash；现在普通 push 已可用，不再走那条路
@@ -102,12 +104,13 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 ## 验收清单
 
 - `dotnet build src/TaskbarDrawer/TaskbarDrawer.csproj -c Release`：0 警告 0 错误
+- `dotnet build attachments/TaskbarDrop/TaskbarDrop.csproj -c Release`：0 警告 0 错误
 - `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **223 项全过**
 - `python tools/repo-kit/check_repo.py --root .`、`generate.py --check`、`pwsh tools/update-repo-kit.ps1 -Check`：全绿
 - 胶囊 z 序（1.7.1）：实机点几次任务栏 / 点任务栏按钮切几次窗口，看 `logs\app-*.log` 的 `[chip] 被任务栏压住 N 枚 → 已复位 来源=… 耗时=…ms`——`来源=前台切换` 且耗时几十毫秒为正常；出现 `(非事件触发)` 说明有一路事件没覆盖到，需要补触发源
 - UI 用 UI Automation 找元素 + 真实鼠标点击验证；不要用模拟全局热键，会误触发收纳
 - 配置检查：`settings.json` 的 `Version` 应为 9，尺寸 0.90 / 0.55，`SceneBadgeColors` 第 8 项 `#000000`，`SingleWindowExclusions` 第一项是内置 `资源管理器`（默认 `Enabled=true`），`ExcludeExplorerFromSingleWindow` 与它同步
-- 发布产物：`dist\TaskbarDrawer-1.20.3-win-x64.zip`，约 286 KB（框架依赖；需 .NET 8 Desktop Runtime）
+- 发布产物：`dist\TaskbarDrawer-1.21.0-win-x64.zip`（约 286 KB）与 `dist\TaskbarDrop-0.2.2-win-x64.zip`（约 250 KB），均为框架依赖包，需 .NET 8 Desktop Runtime
 
 ## 文档职责
 

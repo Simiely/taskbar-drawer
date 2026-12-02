@@ -23,6 +23,7 @@ related: []
 - [架构说明](架构.md) — 分层、组合根、场景服务、单窗口模式与关键数据流
 - [问题记录（索引）](_generated/pitfalls.md) — 16 个已解决问题的 TL;DR / 根因 / 方案
 - [交接](handoff.md) — 接手入口：当前状态、优化待办、未落地方案、发布与验收
+- [附件：TaskbarDrop（任务栏拖放）](附件-taskbar-drop.md) — 附属工具：源码、构建、发布与边界
 - [CHANGELOG](../CHANGELOG.md) — 版本历史
 
 走查（scenario-walkthrough 方法）：

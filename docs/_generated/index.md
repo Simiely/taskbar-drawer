@@ -24,6 +24,7 @@ related: []
 |---|---|---|---|---|---|
 | [交接：进度、待办与发布路径](../handoff.md) | note | active | @simiely | normal | `DEVELOPMENT.md` |
 | [文档索引](../index.md) | index | active | @simiely | normal | `README.md` |
+| [附件：TaskbarDrop（任务栏拖放）](../附件-taskbar-drop.md) | note | active | @simiely | normal | `attachments/TaskbarDrop/README.md` |
 | [走查能力清单](../walkthrough/capabilities.md) | note | active | @simiely | normal | `README.md` |
 | [走查素材与覆盖矩阵](../walkthrough/scenarios.md) | note | active | @simiely | normal | `docs/walkthrough/capabilities.md` |
 
@@ -88,6 +89,7 @@ related: []
 | `docs.problems.history-close-count` | [问题：关闭窗口数量虚高（1 个窗口报 5 个）](../问题记录/history-close-count.md) | explanation | pitfall | resolved |
 | `docs.problems.history-close-wrong-windows` | [问题：关闭场景把同程序的其它窗口一起关了（下载弹窗）](../问题记录/history-close-wrong-windows.md) | explanation | pitfall | resolved |
 | `docs.problems.history-explorer-overflow` | [问题：Explorer 重启后胶囊被压住；6 组以上无法直达](../问题记录/history-explorer-overflow.md) | explanation | pitfall | resolved |
+| `docs.taskbar-drop` | [附件：TaskbarDrop（任务栏拖放）](../附件-taskbar-drop.md) | reference | note | active |
 | `docs.walkthrough.capabilities` | [走查能力清单](../walkthrough/capabilities.md) | reference | note | active |
 | `docs.walkthrough.report1` | [第 1 轮走查报告](../walkthrough/report-1.md) | reference | report | active |
 | `docs.walkthrough.report2` | [第 2 轮走查报告（1.17–1.20.3 能力补齐）](../walkthrough/report-2.md) | reference | report | active |

@@ -96,6 +96,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1
 - 场景标识是画进窗口图标的合成图标（圆点 / 数字叠在程序图标的角上），不是任务栏上的独立控件；任务栏处于「始终合并按钮」时只显示图标，正好能看全
 - 不需要管理员权限；只写当前用户的托盘通知区设置（`HKCU\Control Panel\NotifyIconSettings`，仅本程序条目），不改其它系统设置
 
+## 附件：TaskbarDrop
+
+同一个 Release 里另附 `TaskbarDrop-<版本>-win-x64.zip`：把文件拖到任务栏图标上，直接用对应应用打开（Windows 10 / 11，支持多显示器与 StartAllBack 经典任务栏）。它独立运行，不依赖主程序，拖放能力尚未并入 TaskbarDrawer。
+
+- 源码与构建：[attachments/TaskbarDrop](attachments/TaskbarDrop/README.md)
+- 说明与边界：[附件：TaskbarDrop](docs/附件-taskbar-drop.md)
+
 ## 文档
 
 - [AGENTS.md](AGENTS.md) — 给 AI / 未来的自己：技术栈、关键坑、约定、常用命令
