@@ -19,6 +19,7 @@ related: []
 
 ## 当前状态
 
+- 版本 **1.22.4（待发布）**：修高 DPI 下胶囊文字被裁（尺寸统一 DIP + 任务栏真实 DPI，175% 统计条 64 → 112 px）；修统计条覆盖托盘程序右键菜单（新增 `Core/TrayPopupWatcher`，菜单/弹层打开期间胶囊整体隐藏、关闭恢复，三条统计条 Raise 路径统一走闸门）；构建 0/0，单测 **311/311**；本机 175% 竖排实测 4 行完整，微信 Qt 菜单 / 任务栏经典 `#32768` 菜单隐藏与恢复、桌面菜单不误判；tag 与 Release 待发
 - 版本 **1.22.2（已发布）**：走查第 3 轮（scenario-walkthrough）覆盖 1.21–1.22.1 变更面，新增素材 S-25–S-32；修 W-01 内置拖放 / 独立版互斥单向（内置版改为持有 `Local\TaskbarDrop.SingleInstance`）、W-02 刷新间隔非档位值显示不一致；构建 0/0，单测 **285/285**；报告 `docs/walkthrough/report-3.md`，坑 `docs/问题记录/1-22-2-drop-mutex.md`；**tag `v1.22.2` 已推送，Release 已发布**——资产 `TaskbarDrawer-1.22.2-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow run `46840882221` success；本机部署 `D:\Tool\TaskbarDrawer-1.22.2-win-x64`（自启项已指向该目录，启动日志 1.22.2 / 26 个按钮 / 覆盖层启动 / chip anchor 正常）
 - 版本 **1.22.1（已发布）**：代码审核 Wave A + B + C——设置读写失败可见（`.corrupt` 备份 + Toast + 日志）、5 处空 `catch` 补日志、150 ms 合并常量、屏归属统一 `DisplayRules.BelongsTo`、面板热键初始文案不写死、隐藏面板关闭网卡弹层、`chip anchor` 基线日志；抽 `Core/TaskbarAnchor`（胶囊几何纯函数）、`Core/MonitorIntervalRules`（1–10 秒 / 1·2·5 档位）、`UI/ScreenPlacement`（多屏工作区 / DPI）、`UI/StateSignature`（四处签名统一）、`NetworkInterfacePresentation`（网卡文案）；构建 0/0，单测 **285/285**。B2 复核：`Capture` 与 `ExclusionReason` 不是重复准入，保留现状；B3（拆 `Apply`）暂缓，等有具体回归再动；**tag `v1.22.1` 已推送，Release 已发布**——资产 `TaskbarDrawer-1.22.1-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow run `46837075919` success；本机部署 `D:\Tool\TaskbarDrawer-1.22.1-win-x64`（自启项已指向该目录）；走查①多屏与竖排已过（面板拖到副屏可回原位置），高 DPI 待覆盖
 - 版本 **1.22.0**：拖放打开并入主程序（默认开），支持 StartAllBack 竖排任务栏；移除系统监控「紧凑格式」；面板两列排布——监控「网速 | 网卡、CPU | 内存」，开关 2×2「开机自启 | 拖放打开 / 单窗口模式 | 排除管理」；独立版 TaskbarDrop 保留为附件；**tag `v1.22.0` 已推送，GitHub Release 已发布**——资产 `TaskbarDrawer-1.22.0-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`；本机部署 `D:\Tool\TaskbarDrawer-1.22.0-win-x64`（自启项已指向该目录）
@@ -55,7 +56,7 @@ related: []
 - 1.8.1 走查修复：18 条链路 → 13 个问题、修 11 个，见 [walkthrough/report-1.md](walkthrough/report-1.md)
 - 1.8.0 结构：`AppShell` 拆三片（`AppShell.cs` 组合根 / `.Commands.cs` 命令 / `.Wiring.cs` 接线）
 - 1.7.1 胶囊 z 序：事件驱动 + 250 ms 守卫，实测 74–176 ms
-- 验收基线：`dotnet build` 0 警告 0 错误、`dotnet test` **285/285**、`REPO CHECK: PASS`
+- 验收基线：`dotnet build` 0 警告 0 错误、`dotnet test` **311/311**、`REPO CHECK: PASS`
 - 主线一句话：`AppShell` 是组合根（三片），收纳走 `StashAllService`（运行时组），快照走 `WorkspaceService`，两者靠 `SavedGroup.Id` / `StashGroup.SavedId` 关联；窗口隐藏与图标装饰在 `WindowStash`；**场景回到屏幕必须走 `FinishSceneOpen` 收尾**（坑 10）；**弹窗不是窗口，按窗口簇处理**（坑 11）
 
 ## 待办（按收益排序）
@@ -109,7 +110,7 @@ P1 / P2（详细调研与取舍见 [剩余待办调研与建议](design/backlog-
 
 - `dotnet build src/TaskbarDrawer/TaskbarDrawer.csproj -c Release`：0 警告 0 错误
 - `dotnet build attachments/TaskbarDrop/TaskbarDrop.csproj -c Release`：0 警告 0 错误
-- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **285 项全过**
+- `dotnet test tests/TaskbarDrawer.Tests/TaskbarDrawer.Tests.csproj -c Release`：当前基线 **311 项全过**
 - `python tools/repo-kit/check_repo.py --root .`、`generate.py --check`、`pwsh tools/update-repo-kit.ps1 -Check`：全绿
 - 胶囊 z 序（1.7.1）：实机点几次任务栏 / 点任务栏按钮切几次窗口，看 `logs\app-*.log` 的 `[chip] 被任务栏压住 N 枚 → 已复位 来源=… 耗时=…ms`——`来源=前台切换` 且耗时几十毫秒为正常；出现 `(非事件触发)` 说明有一路事件没覆盖到，需要补触发源
 - UI 用 UI Automation 找元素 + 真实鼠标点击验证；不要用模拟全局热键，会误触发收纳

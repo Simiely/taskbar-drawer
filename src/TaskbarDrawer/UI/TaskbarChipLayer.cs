@@ -49,9 +49,6 @@ public sealed class ChipEntry
 public sealed class TaskbarChipLayer : IDisposable
 {
     private const int MaxChips = 7;
-    private const int GapPx = 4;
-    private const int EdgeOffsetPx = 8;
-    private const int MinChipWidthPx = 40;
 
     private sealed class ChipSlot
     {
@@ -90,6 +87,7 @@ public sealed class TaskbarChipLayer : IDisposable
     private IntPtr _lastTaskbar;
     private NativeMethods.RECT _lastBar;
     private NativeMethods.RECT _lastAnchor;
+    private double _lastScale;
     private bool _lastHideAll;
     private bool _laidOut;
     private int _idleTicks;
@@ -132,19 +130,32 @@ public sealed class TaskbarChipLayer : IDisposable
     private NativeMethods.WinEventProc _foregroundProc;
     private NativeMethods.WinEventProc _locationProc;
 
+    // 托盘菜单 / 弹层监听：打开期间胶囊整体隐藏，避免 topmost 统计条盖住别人的右键菜单。
+    private readonly TrayPopupWatcher _popups;
+    private bool _menuSuppressed;
+    private int _menuBlockedRaises;
+
     public TaskbarChipLayer()
     {
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(2)
         };
-        _timer.Tick += (_, _) => RepositionAll();
+        _timer.Tick += (_, _) =>
+        {
+            // 菜单 END 事件可能漏掉：每 2 s 体检一次弹层句柄，避免胶囊被永久抑制。
+            _popups.Probe();
+            RepositionAll();
+        };
         _timer.Start();
 
         // 守卫只干一件轻活（一次 WindowFromPoint 命中测试 + 必要时的纯 z 序复位），不做布局。
         // 平时不跑，只有前台切换 / 任务栏移动之后高频跑 2 s。
         _guard = new DispatcherTimer(DispatcherPriority.Background) { Interval = GuardInterval };
         _guard.Tick += (_, _) => GuardTick();
+
+        _popups = new TrayPopupWatcher();
+        _popups.SuppressionChanged += OnMenuSuppressionChanged;
 
         InstallHooks();
     }
@@ -246,6 +257,61 @@ public sealed class TaskbarChipLayer : IDisposable
         }
     }
 
+    /// <summary>
+    /// 胶囊窗口所在屏的 DPI 变了（换屏 / 改缩放）：WPF 会自己重排内容，
+    /// 但物理位置和尺寸是我们算的，必须置脏走一次全量重排。
+    /// </summary>
+    private void OnChipDpiChanged()
+    {
+        if (_disposed) return;
+        _dirty = true;
+        KickGuard();
+    }
+
+    /// <summary>
+    /// 任务栏附近出现/关闭菜单或弹层：出现时立即把所有胶囊藏起来，
+    /// 关闭后按现有几何重新显示。统计条是鼠标穿透窗口，光靠 z 序让位不可靠。
+    /// </summary>
+    private void OnMenuSuppressionChanged(bool suppressed)
+    {
+        if (_disposed) return;
+
+        if (suppressed)
+        {
+            _menuSuppressed = true;
+            HideChipsNow();
+            _dirty = true;
+            KickGuard();
+            Diagnostics.Info("menu", "胶囊进入菜单抑制");
+            return;
+        }
+
+        _menuSuppressed = false;
+        _dirty = true;
+        RepositionAll();
+        Diagnostics.Info("menu", $"胶囊恢复 期间拦截统计条抬升={_menuBlockedRaises} 次");
+        _menuBlockedRaises = 0;
+    }
+
+    /// <summary>立即隐藏所有胶囊；菜单事件回调里调用，不能等 2 s 定时器。</summary>
+    private void HideChipsNow()
+    {
+        _stats?.HideChip();
+        foreach (var slot in _slots) slot.Window.HideChip();
+    }
+
+    /// <summary>统计条唯一的抬升入口：菜单/弹层打开期间禁止任何 z 序抬升。</summary>
+    private void RaiseStatsIfAllowed()
+    {
+        if (_menuSuppressed)
+        {
+            _menuBlockedRaises++;
+            return;
+        }
+        if (_disposed || !_statsVisible || _stats == null) return;
+        _stats.Raise();
+    }
+
     /// <summary>开一小段高频守卫；已经在跑就只续命，不重复启动。</summary>
     private void KickGuard()
     {
@@ -263,11 +329,14 @@ public sealed class TaskbarChipLayer : IDisposable
         }
 
         if (_dirty) RepositionAll();
-        else
+        else if (!_menuSuppressed)
         {
-            if (_statsVisible) _stats?.Raise();
+            RaiseStatsIfAllowed();
             TryRaiseIfBuried("守卫");
         }
+
+        // 弹层窗口可能不发 END（自定义菜单/异常退出），守卫期间用句柄探针兜底。
+        _popups.Probe();
 
         // 守卫到期才清触发时间：别让它跨到下一个 2 s 周期里算出一个离谱的耗时。
         if (--_guardTicks <= 0)
@@ -285,6 +354,7 @@ public sealed class TaskbarChipLayer : IDisposable
     private bool TryRaiseIfBuried(string source)
     {
         if (_disposed) return false;
+        if (_menuSuppressed) return false;
 
         try
         {
@@ -378,6 +448,7 @@ public sealed class TaskbarChipLayer : IDisposable
         if (visible && _stats == null)
         {
             _stats = new TaskbarChipWindow { Interactive = false };
+            _stats.DisplayDpiChanged += (_, _) => OnChipDpiChanged();
             // 只读条款式必须先把 HWND 建出来并加 WS_EX_TRANSPARENT，ShowAt 才会真正显示。
             _stats.EnsureReady();
         }
@@ -391,7 +462,7 @@ public sealed class TaskbarChipLayer : IDisposable
         }
 
         if (layoutChanged) _dirty = true;
-        else if (textChanged && visible) _stats?.Raise();
+        else if (textChanged && visible) RaiseStatsIfAllowed();
     }
 
     /// <summary>监控条分段的稳定签名：文字或告警状态变化都要触发重绘。</summary>
@@ -473,6 +544,7 @@ public sealed class TaskbarChipLayer : IDisposable
         while (_slots.Count <= index)
         {
             var window = new TaskbarChipWindow();
+            window.DisplayDpiChanged += (_, _) => OnChipDpiChanged();
             window.EnsureReady();
             var slot = new ChipSlot { Window = window };
             window.Clicked += (_, _) => OnChipClicked(slot);
@@ -595,9 +667,18 @@ public sealed class TaskbarChipLayer : IDisposable
         // Explorer 重启后任务栏是新的句柄 / 新的 PID：位置监听要跟着换。
         EnsureLocationHook(taskbar);
 
+        // 弹层检测需要知道当前任务栏在哪；换屏 / Explorer 重启后这里会更新。
+        _popups.UpdateContext(taskbar, bar);
+
+        // DPI 的唯一事实源：任务栏窗口所在屏的实际缩放。
+        // 任务栏厚度会随小任务栏 / StartAllBack 的图标与边距设置变化，不能拿来反推 DPI。
+        uint dpi = NativeMethods.DpiOf(taskbar);
+        double scale = ChipMetrics.NormalizeScale(dpi / 96.0);
+
         // 只有全屏窗口和任务栏在同一块屏时才让位：副屏全屏游戏不该把主屏胶囊也藏起来。
+        // 托盘菜单 / 弹层打开期间也整体让位，避免 topmost 胶囊盖住别人的右键菜单。
         bool hideAll = TaskbarAnchor.ShouldHideAll(
-            FullscreenForegroundDevice(), NativeMethods.MonitorDeviceOf(taskbar));
+            FullscreenForegroundDevice(), NativeMethods.MonitorDeviceOf(taskbar)) || _menuSuppressed;
 
         // 贴在托盘区旁边；拿不到托盘区时退回任务栏末端。
         NativeMethods.RECT? tray = null;
@@ -612,20 +693,25 @@ public sealed class TaskbarChipLayer : IDisposable
         // 输入没变就不重排：先只做「是不是被任务栏压住了」的轻量体检，
         // 真被压住时抬一次 z 序就够，不必重算整轮布局（省掉每枚胶囊一次带位置尺寸的 SetWindowPos）。
         bool unchanged = _laidOut && !_dirty && _lastHideAll == hideAll && _lastTaskbar == taskbar &&
-                         Same(bar, _lastBar) && Same(startAnchor, _lastAnchor);
+                         Same(bar, _lastBar) && Same(startAnchor, _lastAnchor) &&
+                         Math.Abs(_lastScale - scale) < 0.001;
         if (!unchanged)
         {
             // 布局基线日志：抽 TaskbarAnchor 纯函数前后各跑一遍，比对这一行确认几何没变。
             Diagnostics.Info("chip anchor",
                 $"taskbar=0x{taskbar.ToInt64():X} bar={bar.Left},{bar.Top},{bar.Right},{bar.Bottom} " +
                 $"anchor={startAnchor.Left},{startAnchor.Top},{startAnchor.Right},{startAnchor.Bottom} " +
-                $"vertical={bar.Height > bar.Width} hideAll={hideAll}");
+                $"vertical={bar.Height > bar.Width} dpi={dpi} scale={scale:0.###} " +
+                $"menu={(_menuSuppressed ? 1 : 0)} hideAll={hideAll}");
         }
         if (unchanged)
         {
+            // 菜单打开期间胶囊已经整体隐藏，不能再抬 z 序把自己盖回菜单上面。
+            if (_menuSuppressed) return;
+
             // 监控条是鼠标穿透窗口，WindowFromPoint 命中不到它，不能靠「被压住」判断；
             // 每个周期无条件抬一次 z 序（只改 z 序，代价可以忽略）。
-            if (_statsVisible) _stats?.Raise();
+            RaiseStatsIfAllowed();
             if (TryRaiseIfBuried("定时器")) return;
             if (++_idleTicks < KeepAliveTicks) return;
         }
@@ -667,17 +753,21 @@ public sealed class TaskbarChipLayer : IDisposable
             }
             else
             {
-                int gap = first ? EdgeOffsetPx : GapPx;
+                int gap = first
+                    ? ChipMetrics.ToPixels(ChipMetrics.EdgeOffset, scale)
+                    : ChipMetrics.ToPixels(ChipMetrics.Gap, scale);
                 int widthPx = vertical
-                    ? Math.Max(MinChipWidthPx, bar.Width - 8)
-                    : WidthFor(_statsWidthText, bar.Height);
+                    ? Math.Max(ChipMetrics.ToPixels(ChipMetrics.MinChipWidth, scale),
+                        bar.Width - 2 * ChipMetrics.ToPixels(ChipMetrics.VerticalEdgeInset, scale))
+                    : WidthFor(_statsWidthText, scale);
                 int heightPx = vertical
-                    ? VerticalStatsHeight(wanted)
-                    : Math.Max(20, bar.Height - 12);
+                    ? ChipMetrics.ToPixels(VerticalStatsHeightDip(wanted), scale)
+                    : Math.Max(ChipMetrics.ToPixels(20, scale),
+                        bar.Height - 2 * ChipMetrics.ToPixels(ChipMetrics.HorizontalEdgeInset, scale));
                 if (TaskbarAnchor.Next(anchor, bar, widthPx, heightPx, gap) is { } placed)
                 {
                     anchor = placed;
-                    _stats.ShowAt(placed.Left, placed.Top, widthPx, heightPx);
+                    _stats.ShowAt(placed.Left, placed.Top, widthPx, heightPx, scale);
                     first = false;
                 }
                 else
@@ -697,13 +787,19 @@ public sealed class TaskbarChipLayer : IDisposable
                 continue;
             }
 
-            int gap = first ? EdgeOffsetPx : GapPx;
+            int gap = first
+                ? ChipMetrics.ToPixels(ChipMetrics.EdgeOffset, scale)
+                : ChipMetrics.ToPixels(ChipMetrics.Gap, scale);
             // 竖排固定两行（标识 + 3 字名字），完整名字在 tooltip 里。
             slot.Window.SetLayout(vertical, vertical ? ChipProjection.Clip(slot.Text, 3) : null);
             int widthPx = vertical
-                ? Math.Max(MinChipWidthPx, bar.Width - 8)
-                : WidthFor(slot.Text, bar.Height, slot.Badge != null);
-            int heightPx = vertical ? VerticalChipHeight : Math.Max(20, bar.Height - 12);
+                ? Math.Max(ChipMetrics.ToPixels(ChipMetrics.MinChipWidth, scale),
+                    bar.Width - 2 * ChipMetrics.ToPixels(ChipMetrics.VerticalEdgeInset, scale))
+                : WidthFor(slot.Text, scale, slot.Badge != null);
+            int heightPx = vertical
+                ? ChipMetrics.ToPixels(VerticalChipHeightDip, scale)
+                : Math.Max(ChipMetrics.ToPixels(20, scale),
+                    bar.Height - 2 * ChipMetrics.ToPixels(ChipMetrics.HorizontalEdgeInset, scale));
 
             if (TaskbarAnchor.Next(anchor, bar, widthPx, heightPx, gap) is not { } placed)
             {
@@ -713,13 +809,14 @@ public sealed class TaskbarChipLayer : IDisposable
             }
 
             anchor = placed;
-            slot.Window.ShowAt(placed.Left, placed.Top, widthPx, heightPx);
+            slot.Window.ShowAt(placed.Left, placed.Top, widthPx, heightPx, scale);
             first = false;
         }
 
         _lastTaskbar = taskbar;
         _lastBar = bar;
         _lastAnchor = startAnchor;
+        _lastScale = scale;
         _lastHideAll = hideAll;
         _laidOut = true;
         _dirty = false;
@@ -768,35 +865,38 @@ public sealed class TaskbarChipLayer : IDisposable
     private static bool Same(in NativeMethods.RECT a, in NativeMethods.RECT b)
         => a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
 
-    /// <summary>竖排监控条高度：每项一行（字号 10，行距 14），上下各留 4 px。</summary>
-    internal static int VerticalStatsHeight(string text)
+    /// <summary>竖排监控条高度（DIP）：每项一行（字号 10，行距 14），另加 padding 与少量余量。</summary>
+    internal static int VerticalStatsHeightDip(string text)
     {
         int lines = Math.Max(1, (text ?? "").Count(ch => ch == '\n') + 1);
-        return Math.Max(20, lines * 14 + 8);
+        return Math.Max(20, (int)Math.Ceiling(
+            lines * ChipMetrics.StatsRowHeight + ChipMetrics.VerticalStatsHeightExtra));
     }
 
-    /// <summary>竖排场景胶囊高度：固定两行（标识 + 名字）。</summary>
-    internal static int VerticalChipHeight => 42;
+    /// <summary>竖排场景胶囊高度（DIP）：固定两行（标识 + 名字）。</summary>
+    internal static int VerticalChipHeightDip => (int)ChipMetrics.VerticalChipHeight;
 
     /// <summary>
-    /// 按实际文字宽度排胶囊：西文按 8 px/字、中文按 11–12 px/字，固定系数必截。
-    /// 任务栏高度按 48 DIP 基准折算 DPI（小图标栏也至少按 100% 算，宁可略宽）。
+    /// 按实际文字宽度排胶囊：文字按 DIP 测量，再乘任务栏所在屏的真实缩放得到物理像素。
+    /// 向上取整并留 2 px 余量，避免子像素舍入把最后一个字挤成省略号。
     /// </summary>
-    private static int WidthFor(string text, int barHeightPx, bool hasBadge = false)
+    private static int WidthFor(string text, double scale, bool hasBadge = false)
     {
-        double textDip = MeasureTextWidth(text);
-        double neededDip = 16 + textDip + (hasBadge ? 19 : 0);
-        double scale = Math.Max(1.0, barHeightPx / 48.0);
-        return Math.Max(MinChipWidthPx, (int)Math.Round(neededDip * scale));
+        double textDip = MeasureTextWidth(text, scale);
+        double neededDip = ChipMetrics.HorizontalPadding * 2 + textDip +
+                           (hasBadge ? ChipMetrics.BadgeSize + ChipMetrics.BadgeGap : 0);
+        return Math.Max(ChipMetrics.ToPixels(ChipMetrics.MinChipWidth, scale),
+            (int)Math.Ceiling(neededDip * ChipMetrics.NormalizeScale(scale)) + 2);
     }
 
-    private static double MeasureTextWidth(string text)
+    private static double MeasureTextWidth(string text, double scale)
     {
         if (string.IsNullOrEmpty(text)) return 0;
         var typeface = new Typeface(Ui.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
         var formatted = new FormattedText(
             text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            typeface, TaskbarChipWindow.TextFontSize, Brushes.Black, 1.0);
+            typeface, ChipMetrics.TextFontSize, Brushes.Black,
+            ChipMetrics.NormalizeScale(scale));
         return formatted.WidthIncludingTrailingWhitespace;
     }
 
@@ -825,6 +925,7 @@ public sealed class TaskbarChipLayer : IDisposable
         _disposed = true;
         _timer.Stop();
         _guard.Stop();
+        _popups.Dispose();
 
         // 先摘监听再关窗口：回调可能已经在消息队列里，_disposed 会在入口处直接返回。
         if (_foregroundHook != IntPtr.Zero) NativeMethods.UnhookWinEvent(_foregroundHook);

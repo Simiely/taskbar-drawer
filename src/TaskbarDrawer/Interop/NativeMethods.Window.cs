@@ -10,6 +10,21 @@ public static partial class NativeMethods
 {
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
 
+    /// <summary>弹出菜单开始显示：经典 #32768 菜单（含多数托盘图标右键菜单）会发这个事件。</summary>
+    public const uint EVENT_SYSTEM_MENUPOPUPSTART = 0x0006;
+
+    /// <summary>弹出菜单关闭。</summary>
+    public const uint EVENT_SYSTEM_MENUPOPUPEND = 0x0007;
+
+    /// <summary>
+    /// 某个窗口开始抓鼠标。WinForms ContextMenuStrip、Electron/Chromium 自定义菜单
+    /// 通常不走经典菜单，但会抓鼠标；用它补上这类弹层。
+    /// </summary>
+    public const uint EVENT_SYSTEM_CAPTURESTART = 0x0008;
+
+    /// <summary>鼠标抓取结束。</summary>
+    public const uint EVENT_SYSTEM_CAPTUREEND = 0x0009;
+
     /// <summary>
     /// 用户用鼠标拖动 / 调整窗口大小结束。
     /// 必须单独监听：跨屏拖动时前台窗口本身没变，系统不会再发 FOREGROUND，

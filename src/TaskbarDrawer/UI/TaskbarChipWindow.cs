@@ -14,6 +14,80 @@ namespace TaskbarDrawer.UI;
 public sealed record ChipTextSegment(string Text, bool Alert);
 
 /// <summary>
+/// 胶囊内容的 DIP 度量：渲染（<see cref="TaskbarChipWindow"/>）与布局（<see cref="TaskbarChipLayer"/>）共用一份。
+/// 所有值都是 DIP，绝不能再当物理像素直接用；跨到物理像素只能走 <see cref="ToPixels"/>。
+/// </summary>
+internal static class ChipMetrics
+{
+    /// <summary>横排胶囊文字字号（DIP）。</summary>
+    internal const double TextFontSize = 11.5;
+
+    /// <summary>竖排胶囊文字字号（DIP）。</summary>
+    internal const double VerticalTextFontSize = 10;
+
+    /// <summary>竖排监控条每行文字字号（DIP）。</summary>
+    internal const double StatsRowFontSize = 10;
+
+    /// <summary>横排 badge 直径（DIP）。</summary>
+    internal const double BadgeSize = 14;
+
+    /// <summary>竖排 badge 直径（DIP）。</summary>
+    internal const double VerticalBadgeSize = 17;
+
+    /// <summary>横排 badge 与文字之间的间距（DIP）。</summary>
+    internal const double BadgeGap = 5;
+
+    /// <summary>竖排 badge 与文字之间的间距（DIP）。</summary>
+    internal const double VerticalBadgeGap = 1;
+
+    /// <summary>横排胶囊左右 padding（DIP）。</summary>
+    internal const double HorizontalPadding = 8;
+
+    /// <summary>竖排胶囊左右 padding（DIP）。</summary>
+    internal const double VerticalPaddingX = 3;
+
+    /// <summary>竖排胶囊上下 padding（DIP）。</summary>
+    internal const double VerticalPaddingY = 2;
+
+    /// <summary>竖排监控条每行高度（DIP）。</summary>
+    internal const double StatsRowHeight = 14;
+
+    /// <summary>竖排监控条窗口高度 = 行数 × 行高 + 这个余量（含上下 padding 与少量余量）。</summary>
+    internal const double VerticalStatsHeightExtra = 8;
+
+    /// <summary>竖排场景胶囊高度（DIP）：badge + 间距 + 文字行 + padding，另留约 6 DIP 余量。</summary>
+    internal const double VerticalChipHeight = 42;
+
+    /// <summary>胶囊最小宽度（DIP）。</summary>
+    internal const double MinChipWidth = 40;
+
+    /// <summary>相邻胶囊间距（DIP）。</summary>
+    internal const double Gap = 4;
+
+    /// <summary>第一枚胶囊与托盘区 / 任务栏末端的间距（DIP）。</summary>
+    internal const double EdgeOffset = 8;
+
+    /// <summary>竖排胶囊宽度在任务栏厚度两侧各留的边距（DIP）。</summary>
+    internal const double VerticalEdgeInset = 4;
+
+    /// <summary>横排胶囊高度在任务栏上下各留的边距（DIP）。</summary>
+    internal const double HorizontalEdgeInset = 6;
+
+    /// <summary>把 DPI 缩放比例夹到合理范围；无效值按 100% 处理。</summary>
+    internal static double NormalizeScale(double scale)
+        => double.IsNaN(scale) || double.IsInfinity(scale) || scale <= 0
+            ? 1.0
+            : Math.Clamp(scale, 1.0, 5.0);
+
+    /// <summary>DIP → 物理像素：向上取整，避免子像素舍入后裁掉最后一个字。</summary>
+    internal static int ToPixels(double dip, double scale)
+    {
+        if (double.IsNaN(dip) || double.IsInfinity(dip) || dip <= 0) return 0;
+        return (int)Math.Ceiling(dip * NormalizeScale(scale));
+    }
+}
+
+/// <summary>
 /// 一枚任务栏胶囊：贴住任务栏的 topmost 无边框小窗，显示「场景标识 + 场景名」。
 /// 视觉跟任务栏按钮一致：静止时完全透明，鼠标悬停叠一层半透明灰；
 /// 已展开的场景常驻一层更淡的灰，一眼能看出哪个场景正在屏幕上。
@@ -22,9 +96,6 @@ public sealed record ChipTextSegment(string Text, bool Alert);
 /// </summary>
 public sealed class TaskbarChipWindow : Window
 {
-    /// <summary>胶囊文字字号（DIP）；宽度估算与渲染共用，避免两处漂移。</summary>
-    internal const double TextFontSize = 11.5;
-
     private static readonly SolidColorBrush NormalBackground = Brushes.Transparent;
     private static readonly SolidColorBrush NormalHover = Theme.Frozen(0x2E, 0xFF, 0xFF, 0xFF);
     private static readonly SolidColorBrush ExpandedBackground = Theme.Frozen(0x1A, 0xFF, 0xFF, 0xFF);
@@ -79,7 +150,7 @@ public sealed class TaskbarChipWindow : Window
             Text = "",
             Foreground = Theme.TextPrimary,
             FontFamily = Ui.Font,
-            FontSize = TextFontSize,
+            FontSize = ChipMetrics.TextFontSize,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             TextAlignment = TextAlignment.Center,
@@ -112,7 +183,7 @@ public sealed class TaskbarChipWindow : Window
             CornerRadius = new CornerRadius(13),
             Background = NormalBackground,
             BorderThickness = new Thickness(0),
-            Padding = new Thickness(8, 0, 8, 0),
+            Padding = new Thickness(ChipMetrics.HorizontalPadding, 0, ChipMetrics.HorizontalPadding, 0),
             Child = panel,
             Cursor = Interactive ? Cursors.Hand : Cursors.Arrow
         };
@@ -146,10 +217,16 @@ public sealed class TaskbarChipWindow : Window
             PlacementTarget = _root
         };
         _root.ToolTip = _tooltip;
+
+        // 窗口被换到另一块屏 / 用户改了缩放：WPF 自己会重排内容，胶囊层据此重算物理几何。
+        DpiChanged += (_, _) => DisplayDpiChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public event EventHandler Clicked;
     public event EventHandler RightClicked;
+
+    /// <summary>窗口实际 DPI 变化：内容由 WPF 自动缩放，胶囊层只需重新计算物理尺寸和位置。</summary>
+    public event EventHandler DisplayDpiChanged;
 
     public IntPtr Handle => _hwnd;
 
@@ -208,15 +285,17 @@ public sealed class TaskbarChipWindow : Window
 
     private void ApplyLayout()
     {
-        _badgeSize = _vertical ? 17 : 14;
+        _badgeSize = _vertical ? ChipMetrics.VerticalBadgeSize : ChipMetrics.BadgeSize;
         _badge.Content = _badgeValue == null ? null : Ui.Badge(_badgeValue, _badgeSize);
         _badge.Visibility = _badgeValue == null ? Visibility.Collapsed : Visibility.Visible;
 
         if (_vertical)
         {
-            _root.Padding = new Thickness(3, 2, 3, 2);
-            _text.FontSize = 10;
-            _badge.Margin = new Thickness(0, 0, 0, 1);
+            _root.Padding = new Thickness(
+                ChipMetrics.VerticalPaddingX, ChipMetrics.VerticalPaddingY,
+                ChipMetrics.VerticalPaddingX, ChipMetrics.VerticalPaddingY);
+            _text.FontSize = ChipMetrics.VerticalTextFontSize;
+            _badge.Margin = new Thickness(0, 0, 0, ChipMetrics.VerticalBadgeGap);
             _badge.HorizontalAlignment = HorizontalAlignment.Center;
 
             // 只读统计条：竖排用「左标签 + 右数值」两列，标签贴左、数值贴右，中间自然留白。
@@ -245,12 +324,13 @@ public sealed class TaskbarChipWindow : Window
         }
         else
         {
-            _root.Padding = new Thickness(8, 0, 8, 0);
-            _text.FontSize = TextFontSize;
+            _root.Padding = new Thickness(
+                ChipMetrics.HorizontalPadding, 0, ChipMetrics.HorizontalPadding, 0);
+            _text.FontSize = ChipMetrics.TextFontSize;
             ApplyText(_fullText);
             _rows.Visibility = Visibility.Collapsed;
             _text.Visibility = Visibility.Visible;
-            _badge.Margin = new Thickness(0, 0, 5, 0);
+            _badge.Margin = new Thickness(0, 0, ChipMetrics.BadgeGap, 0);
             _badge.HorizontalAlignment = HorizontalAlignment.Center;
 
             if (_root.Child is not Grid)
@@ -323,7 +403,7 @@ public sealed class TaskbarChipWindow : Window
     {
         var row = new Grid
         {
-            Height = 14,
+            Height = ChipMetrics.StatsRowHeight,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -338,7 +418,7 @@ public sealed class TaskbarChipWindow : Window
         {
             Text = label,
             FontFamily = Ui.Font,
-            FontSize = 10,
+            FontSize = ChipMetrics.StatsRowFontSize,
             FontWeight = FontWeights.SemiBold,
             Foreground = brush,
             VerticalAlignment = VerticalAlignment.Center
@@ -347,7 +427,7 @@ public sealed class TaskbarChipWindow : Window
         {
             Text = value,
             FontFamily = Ui.Font,
-            FontSize = 10,
+            FontSize = ChipMetrics.StatsRowFontSize,
             FontWeight = FontWeights.SemiBold,
             Foreground = brush,
             VerticalAlignment = VerticalAlignment.Center,
@@ -368,15 +448,20 @@ public sealed class TaskbarChipWindow : Window
         if (_rows.Parent is Panel rowsParent) rowsParent.Children.Remove(_rows);
     }
 
-    /// <summary>按物理像素摆放；首次显示时先设好 DIP 位置再 Show，避免在屏幕左上角闪一下。</summary>
-    public void ShowAt(int xPx, int yPx, int widthPx, int heightPx)
+    /// <summary>
+    /// 按物理像素摆放。尺寸的 DIP/物理换算必须用任务栏所在屏的缩放（由胶囊层传入），
+    /// 不能再用窗口自己的 DPI 反推：首次显示 / 跨屏时它可能还不是目标屏的 DPI。
+    /// </summary>
+    public void ShowAt(int xPx, int yPx, int widthPx, int heightPx, double scale)
     {
         if (_hwnd == IntPtr.Zero) return;
 
-        double scale = NativeMethods.DpiOf(_hwnd) / 96.0;
-        if (Math.Abs(Width - widthPx / scale) > 0.5) Width = widthPx / scale;
-        if (Math.Abs(Height - heightPx / scale) > 0.5) Height = heightPx / scale;
-        _root.CornerRadius = new CornerRadius(heightPx / scale / 2);
+        scale = ChipMetrics.NormalizeScale(scale);
+        double widthDip = widthPx / scale;
+        double heightDip = heightPx / scale;
+        if (Math.Abs(Width - widthDip) > 0.5) Width = widthDip;
+        if (Math.Abs(Height - heightDip) > 0.5) Height = heightDip;
+        _root.CornerRadius = new CornerRadius(heightDip / 2);
 
         if (!IsVisible)
         {
