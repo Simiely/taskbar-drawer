@@ -28,6 +28,8 @@ related: []
 | `docs.architecture` | [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-20-1-network-menu-rebuild.md` |
 | `docs.architecture` | [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-20-3-scene-reclaim.md` |
 | `docs.architecture` | [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-22-2-drop-mutex.md` |
+| `docs.architecture` | [问题：高 DPI 下任务栏胶囊文字被裁剪（1.22.3）](../问题记录/1-22-3-chip-dpi.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-22-3-chip-dpi.md` |
+| `docs.architecture` | [问题：统计条盖住托盘程序右键菜单（1.22.4）](../问题记录/1-22-4-tray-menu-cover.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-22-4-tray-menu-cover.md` |
 | `docs.architecture` | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-7-0-chip-not-clickable.md` |
 | `docs.architecture` | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-7-1-chip-zorder.md` |
 | `docs.architecture` | [问题：单窗口模式打开场景后，其它窗口不最小化、场景还在 z 序最下面（1.8.1）](../问题记录/1-8-1-scene-open.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/1-8-1-scene-open.md` |
@@ -36,3 +38,5 @@ related: []
 | `docs.architecture` | [问题：关闭窗口数量虚高（1 个窗口报 5 个）](../问题记录/history-close-count.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/history-close-count.md` |
 | `docs.architecture` | [问题：关闭场景把同程序的其它窗口一起关了（下载弹窗）](../问题记录/history-close-wrong-windows.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/history-close-wrong-windows.md` |
 | `docs.architecture` | [问题：Explorer 重启后胶囊被压住；6 组以上无法直达](../问题记录/history-explorer-overflow.md) | applies-to（反向：has-pitfall；来自 applies_to 字段） | `docs/问题记录/history-explorer-overflow.md` |
+| `docs.problems.1-22-4-tray-menu-cover` | [问题：高 DPI 下任务栏胶囊文字被裁剪（1.22.3）](../问题记录/1-22-3-chip-dpi.md) | see-also | `docs/问题记录/1-22-3-chip-dpi.md` |
+| `docs.problems.1-7-1-chip-zorder` | [问题：统计条盖住托盘程序右键菜单（1.22.4）](../问题记录/1-22-4-tray-menu-cover.md) | see-also | `docs/问题记录/1-22-4-tray-menu-cover.md` |

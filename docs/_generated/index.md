@@ -22,7 +22,7 @@ related: []
 
 | 页面 | kind | status | owner | tier | source |
 |---|---|---|---|---|---|
-| [关键坑全文（25 条，从 AGENTS.md 移出）](../design/pitfalls.md) | note | active | @simiely | normal | `AGENTS.md` |
+| [关键坑全文（25 条，1.22.4 增补）](../design/pitfalls.md) | note | active | @simiely | normal | `AGENTS.md` |
 | [交接：进度、待办与发布路径](../handoff.md) | note | active | @simiely | normal | `DEVELOPMENT.md` |
 | [文档索引](../index.md) | index | active | @simiely | normal | `README.md` |
 | [附件：TaskbarDrop（任务栏拖放）](../附件-taskbar-drop.md) | note | active | @simiely | normal | `attachments/TaskbarDrop/README.md` |
@@ -54,6 +54,8 @@ related: []
 | [问题：移除的窗口又被关场景写回快照（1.13.7）](../问题记录/1-13-7-remove-window.md) | high | 从场景详情移除窗口后，关闭场景再打开，被移除的窗口又出现在场景里。 | `docs.architecture` | resolved |
 | [问题：场景里的程序关掉再打开，运行中的场景认不回来（1.14.0）](../问题记录/1-14-0-reattach.md) | high | 场景展开时关掉其中一个程序，重新打开后新窗口不跟场景收起 / 展开，胶囊计数也不含它。 | `docs.architecture` | resolved |
 | [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | high | 重启 TaskbarDrawer 后，场景窗口仍然开着，但切换场景内窗口时其它成员被最小化；胶囊也误显示为已收起。 | `docs.architecture` | resolved |
+| [问题：高 DPI 下任务栏胶囊文字被裁剪（1.22.3）](../问题记录/1-22-3-chip-dpi.md) | high | 175% 缩放、竖排任务栏：统计胶囊只有约 66×37 DIP，四行只能看到两行半；场景胶囊两行文字下半截被裁。 | `docs.architecture` | resolved |
+| [问题：统计条盖住托盘程序右键菜单（1.22.4）](../问题记录/1-22-4-tray-menu-cover.md) | high | 右键微信托盘图标或任务栏时钟，CPU/内存统计条压在菜单上方；菜单保持打开时尤其明显。 | `docs.architecture` | resolved |
 | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | high | 点任务栏 / 切窗口后胶囊短暂看得见点不到，点击被任务栏吃掉。 | `docs.architecture` | resolved |
 | [问题：单窗口模式打开场景后，其它窗口不最小化、场景还在 z 序最下面（1.8.1）](../问题记录/1-8-1-scene-open.md) | high | 单窗口模式点胶囊打开场景，其它窗口不动，场景窗口停在 z 序最下面。 | `docs.architecture` | resolved |
 | [问题：浏览器插件弹窗 / 软件对话框被当成窗口收进场景（1.9.0）](../问题记录/1-9-0-window-cluster.md) | high | 浏览器扩展弹窗 / 软件对话框被当成场景成员，关闭场景时主窗口一起被关。 | `docs.architecture` | resolved |
@@ -74,7 +76,7 @@ related: []
 |---|---|---|---|---|
 | `docs.architecture` | [架构说明](../架构.md) | explanation | note | active |
 | `docs.design.backlog-plan` | [剩余待办的调研与实施建议](../design/backlog-plan.md) | explanation | decision | active |
-| `docs.design.pitfalls` | [关键坑全文（25 条，从 AGENTS.md 移出）](../design/pitfalls.md) | reference | note | active |
+| `docs.design.pitfalls` | [关键坑全文（25 条，1.22.4 增补）](../design/pitfalls.md) | reference | note | active |
 | `docs.design.window-identity` | [窗口识别与弹窗归属（终版方案）](../design/window-identity.md) | explanation | decision | active |
 | `docs.experience.code-review-walkthrough-1-22` | [1.22 代码审核与场景走查经验（可复用清单）](../经验/1-22-代码审核与走查.md) | explanation | note | active |
 | `docs.handoff` | [交接：进度、待办与发布路径](../handoff.md) | reference | note | active |
@@ -88,6 +90,8 @@ related: []
 | `docs.problems.1-20-1-network-menu-rebuild` | [问题：网卡菜单每秒重建按钮，点击丢失、悬停闪烁（1.20.1）](../问题记录/1-20-1-network-menu-rebuild.md) | explanation | pitfall | resolved |
 | `docs.problems.1-20-3-scene-reclaim` | [问题：程序重启后，单窗口模式把同场景窗口当普通窗口最小化（1.20.3）](../问题记录/1-20-3-scene-reclaim.md) | explanation | pitfall | resolved |
 | `docs.problems.1-22-2-drop-mutex` | [问题：内置拖放与独立版互斥单向，两套覆盖层重复处理同一次拖放（1.22.2）](../问题记录/1-22-2-drop-mutex.md) | explanation | pitfall | resolved |
+| `docs.problems.1-22-3-chip-dpi` | [问题：高 DPI 下任务栏胶囊文字被裁剪（1.22.3）](../问题记录/1-22-3-chip-dpi.md) | explanation | pitfall | resolved |
+| `docs.problems.1-22-4-tray-menu-cover` | [问题：统计条盖住托盘程序右键菜单（1.22.4）](../问题记录/1-22-4-tray-menu-cover.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-0-chip-not-clickable` | [问题：胶囊「看得见但点不到」，持续 0–30 s](../问题记录/1-7-0-chip-not-clickable.md) | explanation | pitfall | resolved |
 | `docs.problems.1-7-1-chip-zorder` | [问题：胶囊「被任务栏压住」长达一个轮询周期（1.7.1）](../问题记录/1-7-1-chip-zorder.md) | explanation | pitfall | resolved |
 | `docs.problems.1-8-1-scene-open` | [问题：单窗口模式打开场景后，其它窗口不最小化、场景还在 z 序最下面（1.8.1）](../问题记录/1-8-1-scene-open.md) | explanation | pitfall | resolved |

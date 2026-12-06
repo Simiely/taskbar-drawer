@@ -1,7 +1,7 @@
 ---
 id: docs.design.pitfalls
-title: 关键坑全文（25 条，从 AGENTS.md 移出）
-summary: 入口 AGENTS.md 只保留 5 条必读坑；本页保存 25 条全文与原编号，供搜索与追溯。
+title: 关键坑全文（25 条，1.22.4 增补）
+summary: 入口 AGENTS.md 只保留 5 条必读坑；本页保存 25 条全文与原编号，并在 #1 / #24 增补高 DPI 与托盘菜单避让，供搜索与追溯。
 type: reference
 kind: note
 status: active
@@ -10,14 +10,14 @@ tier: normal
 topics: [development]
 source_type: doc
 source: AGENTS.md
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-06
 related: []
 ---
 # 关键坑全文（25 条）
 
 > 入口 `AGENTS.md` 只保留 5 条最危险的坑，其余 20 条压成一行索引；本页保存全文与原编号，新坑先写这里再决定是否升级到入口。
 
-1. **Win11 塞不进任务栏**：胶囊是贴 `Shell_TrayWnd` 的 topmost 小窗，与任务栏同属一个 topmost 波段——谁最后被抬起谁在上面。任务栏在「点它 / 切窗口 / 改几何」时会抬自己，所以胶囊会短暂被压住（看得见但点不到）。判定靠 `WindowFromPoint` 命中测试；**复位要走两条路**：只是被压住时用 `SetWindowPos(HWND_TOPMOST, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)` 纯抬 z 序，几何真变了才做全量重排（1.7.1）。**驱动必须是事件**（`EVENT_SYSTEM_FOREGROUND` + 按 Explorer 进程订阅的 `EVENT_OBJECT_LOCATIONCHANGE`）+ 120 ms 自适应守卫（16 轮后停），只留 2 s 全量体检兜底；纯轮询会让遮挡窗口长达一个周期，且点击事件被任务栏吃掉。
+1. **Win11 塞不进任务栏**：胶囊是贴 `Shell_TrayWnd` 的 topmost 小窗，与任务栏同属一个 topmost 波段——谁最后被抬起谁在上面。任务栏在「点它 / 切窗口 / 改几何」时会抬自己，所以胶囊会短暂被压住（看得见但点不到）。判定靠 `WindowFromPoint` 命中测试；**复位要走两条路**：只是被压住时用 `SetWindowPos(HWND_TOPMOST, SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE)` 纯抬 z 序，几何真变了才做全量重排（1.7.1）。**驱动必须是事件**（`EVENT_SYSTEM_FOREGROUND` + 按 Explorer 进程订阅的 `EVENT_OBJECT_LOCATIONCHANGE`）+ 120 ms 自适应守卫（16 轮后停），只留 2 s 全量体检兜底；纯轮询会让遮挡窗口长达一个周期，且点击事件被任务栏吃掉。**1.22.4 增补**：统计条是鼠标穿透的 topmost 窗，不能和托盘菜单抢层级；菜单/弹层打开期间必须整体隐藏（`TrayPopupWatcher`），并把 120 ms 守卫 / 每秒文字刷新 / 2 s 周期三处 Raise 统一走 `RaiseStatsIfAllowed`。只停某一路或只降 z 序都会被另一路/守卫重新抬回去；实测 6 s 长开菜单会拦截 6 次抬升。
 2. **关闭窗口只按句柄**：`PostMessageW(WM_CLOSE)` 只发给该组自己记录的 hwnd。曾按 exe 路径关同类窗口，把同一程序里不在组内的下载窗口一起关了（弹「这将取消所有传输」）。
 3. **「收起」是 `SW_HIDE` 不是最小化**：要同时记录 `WINDOWPLACEMENT`（换算成屏幕坐标），还原后尺寸偏差 > 2 px 用 `SetWindowPos` 校正。
 4. **运行时组只是场景的运行态**：`StashAllService` 持句柄，`saved-groups.json` 存快照，二者靠 `SavedId` 一一对应。收纳 = `StashAll` + `SaveFrom` + `LinkSaved`，正常路径下不允许出现没有 `SavedId` 的组；保存失败要 `Release` 回桌面，不能留孤儿组。
@@ -41,5 +41,5 @@ related: []
 21. **同应用的辅助窗口不是场景成员，也不能触发单窗口动作（1.14.1 / 1.14.4 / 1.15.4）**：微信图片查看器是 `Weixin.exe` 自己的 Qt 顶层窗（与成员同 pid），小程序宿主 `WeChatAppEx.exe` 是它拉起的**子进程**；两者 `owner=0`、不是工具窗，按现有准入规则进不了场景，却又会被单窗口模式当成「切到了别的应用」，于是打开一张图就把整个场景收回胶囊（日志 `收回场景=5`）。`Core/ProcessSceneLink` 用「同 pid → 父 pid → 祖父 pid，最多两层」判断它和哪个场景是同一个应用。**飞书的图片 / 视频查看器走的是兄弟进程（1.15.4）**：主进程 `Feishu.exe` 拉起多个同 exe 子进程，媒体中心（`--category=mediacenter`）与聊天窗口互为兄弟，共同父进程不在场景里，父链走不到成员；所以父链之后再按「同一个 exe」兜底，同一 exe 属于多个场景时仍不猜。`python.exe` / `node.exe` / `java.exe` / `dotnet.exe` / `electron.exe` 等运行环境宿主不参与同 exe 兜底（同名进程往往互不相干），shell / 启动器也不参与。**父进程链必须在 shell / 启动器处截断**（`explorer.exe`、`svchost`、`RuntimeBroker`、`cmd` / `powershell` 等）：从桌面 / 任务栏启动的程序父进程都是 `explorer.exe`，场景里又有资源管理器窗口时，记事本、写字板、浏览器都会被误判成同应用（1.14.5 日志 `跳过前台 … class=Notepad`），场景于是不收起、其它窗口也不最小化。**前台遇到这类窗口时直接跳过、什么都不做，绝不能再把返回值当 group 去跑最小化循环**——否则一个资源管理器窗口（所有文件夹窗口共用一个 `explorer.exe`）会被当成场景被激活，出现 `关联组=1 最小化=1`（1.14.4）。**辅助窗口打开时，宿主进程的窗口也不能被最小化（1.15.5）**：飞书图片 / 视频由媒体中心进程打开，父进程就是飞书主进程；候选最小化前用 `ProcessSceneLink.AncestorPids` 取前台进程的父 / 祖父 pid（遇到 shell 截断），祖先进程的窗口保留（日志 `宿主=N`，命中时打印 `保留宿主`）。**前台自己的进程就是 shell / 启动器时 `ProcessSceneLink` 必须返回 0（1.15.0）**：资源管理器窗口在归属 / 认领上仍是普通应用，不能整条「同应用 → 跳过」。它是否参与单窗口模式由排除列表决定（1.16.0）：`AppSettings.SingleWindowExclusions` 内置资源管理器（默认勾选、可关不可删）+ 用户按应用添加的项（exe 全路径，读不到时按进程名兜底）；`WindowExclusion.MatchesAny` 负责匹配（两边都读得到全路径时只比全路径，读不到时才退回进程名），`SingleWindowMode.ShouldSkipExcludedWindow` 只对不属于场景的窗口生效；属于场景的资源管理器 / 被排除应用仍按场景整体处理。排除判定不要塞进 `ProcessSceneLink`。**不要 Adopt 进场景**（会污染快照 / 计数 / 收起展开）。同一进程属于多个场景时不猜；只有 `ExclusionReason == null` 的顶层应用窗口才做这条判断（1.14.2）。候选枚举里最小化窗口的位置要读 `WINDOWPLACEMENT.rcNormalPosition`，`GetWindowRect` 的 -32000 哨兵会让位次 / 最近矩形全部失真。
 22. **网速只统计一块网卡（1.19.0 / 1.20.0）**：默认路由用 `GetBestInterface(0x08080808)` 识别（8.8.8.8 的网络字节序刚好对称），累计字节用 `NetworkInterface.GetIPStatistics()`（64 位，包含该接口全部流量）。枚举时排除 Loopback / Tunnel，以及 `!IsUp && IPv4Index == 0` 的 WFP 影子接口——不排除会把同一个适配器列出五六次（「以太网-WFP Native MAC Layer…」）。选择规则在 `Core/NetworkInterfaceRules.Pick`：手动 ID 存在时优先（未连接也保持选择，断开期间网速为 0，连上后继续统计）→ 默认路由 Index → 在线网卡累计流量最大；**网卡 ID 变化时必须重建网速基线**，不能拿两块网卡的累计值相减。面板菜单每秒刷新时只更新右侧速度文字，不要重建按钮行，否则鼠标按下到抬起之间控件被换掉，点击会丢。
 23. **Win11 托盘图标固定（1.19.0）**：`HKCU\Control Panel\NotifyIconSettings` 下每个托盘图标一个子键，按 `ExecutablePath` 精确匹配当前 exe 后写 `IsPromoted=1`（DWORD）即「始终显示」。Explorer 的条目在 NotifyIcon 创建后延迟出现，启动后按 700 ms × 10 次重试；只改自己的条目、不重启 Explorer，失败只记一行日志。验证写路径可用合成的 `ExecutablePath` 条目，别拿真实程序条目做实验。
-24. **竖排胶囊 / 监控定稿（1.19.0 / 1.19.1）**：竖排固定两行（标识 + 最多 3 字名字，完整名字在 tooltip），`VerticalChipStyle` 与 badgeOnly 分支已删除，不要再引入样式开关；监控条横排单行分段、竖排「左标签 + 右数值」两列；CPU / 内存 ≥ `SystemMetricsMath.AlertPercent`（80%）时整项红色，网速不告警。阈值只放在 Core，别在 UI 再写一份。
+24. **竖排胶囊 / 监控定稿（1.19.0 / 1.19.1）**：竖排固定两行（标识 + 最多 3 字名字，完整名字在 tooltip），`VerticalChipStyle` 与 badgeOnly 分支已删除，不要再引入样式开关；监控条横排单行分段、竖排「左标签 + 右数值」两列；CPU / 内存 ≥ `SystemMetricsMath.AlertPercent`（80%）时整项红色，网速不告警。阈值只放在 Core，别在 UI 再写一份。**1.22.3 增补**：尺寸、字号、badge、padding、竖排高度全部用 DIP 定义；DPI 唯一来源是 `GetDpiForWindow(Shell_TrayWnd)`，不要用 `barHeight/48` 反推（任务栏厚度会被小任务栏 / StartAllBack 改变）。175% 下 64 px 只有 36.6 DIP，按物理 px 用会把 4 行统计裁成两行半；换算只在 `ToPixels` / `ShowAt` 边界做一次，并处理 `DpiChanged`。
 25. **场景重启后的认领（1.20.3）**：`StashAllService` 的运行时组只在内存里，重启后是空的。启动时必须按 `saved-groups.json` 逐个场景认领桌面上已经开着的可见窗口（`SceneService.ReclaimVisibleScenes`），否则单窗口模式会把同场景的窗口当成「别的窗口」最小化、胶囊还会误显示为已收起。认领只接入运行时组，不移动、不隐藏，位置按当前窗口记录；已经有运行时组的场景交给 `TryReattach` / `ReclaimVisible`，不要重复认领。
