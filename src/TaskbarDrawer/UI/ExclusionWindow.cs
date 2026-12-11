@@ -37,6 +37,9 @@ public sealed class ExclusionWindow : ToolWindowBase
 
     private const double BaseHeight = 460;
 
+    /// <summary>展开候选列表时自动长高的硬上限：留住「小窗」形态，多出来的走高窗内滚动。</summary>
+    private const double GrowCeiling = 640;
+
     public ExclusionWindow()
     {
         Title = "排除管理";
@@ -254,9 +257,11 @@ public sealed class ExclusionWindow : ToolWindowBase
     }
 
     /// <summary>
-    /// 把窗口撑到能看见候选列表：候选多时宁可让窗口变高，
-    /// 也不要让用户对着一个没变化的小窗自己找滚动条。
-    /// 上限是窗口当前所在屏的工作区，再高就交给窗内滚动。
+    /// 把窗口稍微撑高，让展开的候选列表露出来一点。
+    /// 只向下长、顶边不动，且封顶 <see cref="GrowCeiling"/>：
+    /// 原来的写法拿整屏工作区当上限、撑不下还把顶边往上挪，
+    /// 结果是窗口被拉到接近满屏、整窗跳到屏幕上沿，看起来像「尺寸失控」。
+    /// 撑不到的部分交给窗内滚动，用户也可以用右下角手柄自己拖。
     /// </summary>
     private void GrowToShowPicker()
     {
@@ -267,23 +272,17 @@ public sealed class ExclusionWindow : ToolWindowBase
         double chrome = Math.Max(0, ActualHeight - _scroll.ViewportHeight);
         double wanted = _scroll.ExtentHeight + chrome;
 
-        double workTop = double.NaN;
-        double workBottom = double.NaN;
-        if (ScreenPlacement.TryWorkAreaOfWindow(this, out var work))
-        {
-            workTop = work.Top;
-            workBottom = work.Bottom;
-        }
+        // 顶边固定后，「顶边到工作区底部」的剩余空间就是本次能长的上限。
+        double bottom = ScreenPlacement.TryWorkAreaOfWindow(this, out var work)
+            ? work.Bottom
+            : SystemParameters.WorkArea.Bottom;
+        double available = bottom - 8 - Top;
 
-        double limit = double.IsNaN(workTop)
-            ? SystemParameters.WorkArea.Height
-            : workBottom - workTop - 40;
-        double height = Math.Max(MinHeight, Math.Min(wanted, Math.Max(MinHeight, limit)));
+        double height = Math.Max(MinHeight,
+            Math.Min(wanted, Math.Min(GrowCeiling, available)));
+
+        // 只长不缩：剩余空间比当前还小时保持原样，别让窗口在展开瞬间反而变矮。
         if (height > Height + 0.5) Height = height;
-
-        // 变高以后可能顶出屏幕底部：整体上移到工作区内。
-        if (!double.IsNaN(workBottom) && Top + Height > workBottom - 8)
-            Top = Math.Max(workTop + 8, workBottom - Height - 8);
     }
 
     private Button BuildRuleRow(WindowExclusion rule, int index)

@@ -67,7 +67,12 @@ public static class AutoStart
             if (key == null) return false;
             if (enabled) key.SetValue(ValueName, Command);
             else key.DeleteValue(ValueName, false);
-            return IsEnabled() == enabled;
+
+            // 返回「写完之后注册表里的真实状态」，不是「是否与入参一致」。
+            // 之前写成 IsEnabled() == enabled：关闭时 DeleteValue 后 IsEnabled() 变 false，
+            // false == false 结果为 true，调用方把它当成「当前已开启」，
+            // 于是关自启反而写 settings.AutoStart = true、勾上托盘项、提示「已开启」。
+            return IsEnabled();
         }
         catch
         {
