@@ -759,24 +759,14 @@ public sealed partial class AppShell
         else Feedback("独立版 TaskbarDrop 正在运行，内置拖放未启动");
     }
 
-    /// <summary>面板里拖尺寸滑块：立即重画已展开窗口的合成图标，并写入配置。</summary>
-    private void SetSceneIconSizes(double? appIconScale, double? badgeScale)
+    /// <summary>面板里拖「标识大小」：立即重画已展开窗口的合成图标，并写入配置。</summary>
+    private void SetSceneBadgeScale(double badgeScale)
     {
-        double appIcon = appIconScale.HasValue
-            ? Math.Round(SceneIconMetrics.ClampAppIconScale(appIconScale.Value), 2)
-            : _settings.SceneAppIconSize;
-        double badge = badgeScale.HasValue
-            ? Math.Round(SceneIconMetrics.ClampBadgeScale(badgeScale.Value), 2)
-            : _settings.SceneBadgeSize;
+        double badge = Math.Round(SceneIconMetrics.ClampBadgeScale(badgeScale), 2);
+        if (Math.Abs(_settings.SceneBadgeSize - badge) < 0.0001) return;
 
-        // 滑块每一格都会回调：值没变就什么都不做，别跟着重画图标。
-        if (Math.Abs(_settings.SceneAppIconSize - appIcon) < 0.0001 &&
-            Math.Abs(_settings.SceneBadgeSize - badge) < 0.0001) return;
-
-        _settings.SceneAppIconSize = appIcon;
         _settings.SceneBadgeSize = badge;
         _settings.Save();
-        _sceneIcons.AppIconScale = appIcon;
         _sceneIcons.BadgeScale = badge;
         _stash.RefreshSceneIcons();
     }

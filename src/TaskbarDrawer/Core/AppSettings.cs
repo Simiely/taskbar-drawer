@@ -48,8 +48,8 @@ public sealed class AppSettings
     public bool MonitorNetwork { get; set; }
     public int MonitorIntervalSeconds { get; set; } = 1;
 
-    /// <summary>任务栏拖放：把文件拖到任务栏应用图标上松手，用对应应用打开（默认开启）。</summary>
-    public bool TaskbarDropEnabled { get; set; } = true;
+    /// <summary>任务栏拖放：把文件拖到任务栏应用图标上松手，用对应应用打开。常驻成本较高，默认关闭，可手动开启。</summary>
+    public bool TaskbarDropEnabled { get; set; }
 
     /// <summary>网速统计的网卡："" = 自动跟随默认路由；否则是 NetworkInterface.Id（GUID）。</summary>
     public string MonitorNetworkInterface { get; set; } = NetworkInterfaceRules.Automatic;

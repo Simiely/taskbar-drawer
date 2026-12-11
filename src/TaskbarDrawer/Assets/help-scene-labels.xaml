@@ -1,11 +1,8 @@
-<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="720" Height="1000"
         IsHitTestVisible="False">
-  <TextBlock Canvas.Left="60" Canvas.Top="74.64" FontFamily="Microsoft YaHei UI" FontSize="22" FontWeight="SemiBold" Foreground="#FFFFFF" Text="场景详情" />
-  <TextBlock Canvas.Left="60" Canvas.Top="103.44" FontFamily="Microsoft YaHei UI" FontSize="12" FontWeight="Normal" Foreground="#8E8E93" Text="写代码" />
-  <TextBlock Canvas.Left="654" Canvas.Top="79.92" FontFamily="Microsoft YaHei UI" FontSize="16" FontWeight="Normal" Foreground="#98989D" Text="✕" />
-  <TextBlock Canvas.Left="320" Canvas.Top="40.32" FontFamily="Microsoft YaHei UI" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" Width="80" TextAlignment="Center" Text="1" />
+  <TextBlock Canvas.Left="60" Canvas.Top="62.56" FontFamily="Microsoft YaHei UI" FontSize="12" FontWeight="Normal" Foreground="#8E8E93" Text="写代码" />
   <TextBlock Canvas.Left="60" Canvas.Top="138.56" FontFamily="Microsoft YaHei UI" FontSize="13" FontWeight="SemiBold" Foreground="#98989D" Text="场景标识" />
   <TextBlock Canvas.Left="4" Canvas.Top="144.32" FontFamily="Microsoft YaHei UI" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" Width="80" TextAlignment="Center" Text="4" />
   <TextBlock Canvas.Left="60" Canvas.Top="172.32" FontFamily="Microsoft YaHei UI" FontSize="11" FontWeight="Normal" Foreground="#8E8E93" Text="位置" />

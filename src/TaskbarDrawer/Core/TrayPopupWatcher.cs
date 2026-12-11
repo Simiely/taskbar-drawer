@@ -72,7 +72,7 @@ internal sealed class TrayPopupWatcher : IDisposable
 
     /// <summary>
     /// 低频兜底：清掉已经销毁/隐藏的弹层句柄；钩子不可用时按鼠标下方窗口补一次探测。
-    /// 2 s 定时器和 120 ms 守卫都会调用，开销只有几次 IsWindow。
+    /// 2 s 定时器和 400 ms 守卫都会调用，开销只有几次 IsWindow。
     /// </summary>
     public void Probe()
     {

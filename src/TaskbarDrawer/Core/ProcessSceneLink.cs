@@ -109,7 +109,37 @@ public static class ProcessSceneLink
     }
 
     /// <summary>
-    /// 前台窗口所在进程的父 / 祖父 pid：辅助窗口打开时，这些进程的窗口不能被最小化
+    /// 两个窗口是否属于同一个应用簇：同进程、父子/祖孙进程，或同 exe（排除 shell / 通用宿主）。
+    /// 单窗口模式用它判断“飞书主窗口 + 内容窗口”这类多进程同应用窗口，不能互相最小化。
+    /// </summary>
+    public static bool SameApplication(IntPtr left, IntPtr right)
+    {
+        if (left == right) return true;
+        if (left == IntPtr.Zero || right == IntPtr.Zero) return false;
+
+        NativeMethods.GetWindowThreadProcessId(left, out uint leftPid);
+        NativeMethods.GetWindowThreadProcessId(right, out uint rightPid);
+        return SameApplication(leftPid, ExeOf(leftPid), rightPid, ExeOf(rightPid), ParentOf);
+    }
+
+    internal static bool SameApplication(
+        uint leftPid, string leftExe, uint rightPid, string rightExe, Func<uint, uint> parentOf)
+    {
+        if (leftPid == 0 || rightPid == 0) return false;
+        if (leftPid == rightPid) return true;
+        if (IsShellLauncher(leftExe) || IsShellLauncher(rightExe)) return false;
+
+        // 父子链先认：微信主进程与 WeChatAppEx 这类 exe 不同的辅助进程也能算一体。
+        if (AncestorsOf(leftPid, parentOf).Contains(rightPid)) return true;
+        if (AncestorsOf(rightPid, parentOf).Contains(leftPid)) return true;
+
+        // 父链对不上时再看同 exe；python / node / electron 这类通用宿主不能按 exe 猜。
+        if (IsGenericHost(leftExe) || IsGenericHost(rightExe)) return false;
+        return !string.IsNullOrEmpty(leftExe) &&
+               string.Equals(leftExe, rightExe, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>前台窗口所在进程的父 / 祖父 pid：辅助窗口打开时，这些进程的窗口不能被最小化
     /// （飞书媒体中心的父进程就是飞书主进程，pid=19236 的主窗口在另一块屏上）。
     /// </summary>
     public static HashSet<uint> AncestorPids(IntPtr hwnd, int maxDepth = 2)
@@ -227,6 +257,12 @@ public static class ProcessSceneLink
     }
 
     private static string ExeOf(uint pid) => pid == 0 ? null : LinkOf(pid).ExeName;
+
+    /// <summary>给单窗口模式复用进程 exe 判断，避免每次重新拍进程快照。</summary>
+    public static string ExeNameOf(uint pid) => ExeOf(pid);
+
+    /// <summary>纯规则测试与单窗口模式共用的父进程查询。</summary>
+    internal static Func<uint, uint> ParentOfForRules => ParentOf;
 
     internal static bool IsShellLauncher(string exeName)
         => !string.IsNullOrEmpty(exeName) && ShellLaunchers.Contains(exeName);

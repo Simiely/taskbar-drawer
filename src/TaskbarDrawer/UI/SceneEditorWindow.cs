@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using TaskbarDrawer.Core;
+using TaskbarDrawer.Core.Commands;
 using TaskbarDrawer.Interop;
 using Forms = System.Windows.Forms;
 
@@ -17,7 +18,7 @@ namespace TaskbarDrawer.UI;
 /// 只读数据 + 抛事件，真正的读写留在 <see cref="WorkspaceService"/>；AppShell 负责推送最新数据。
 /// 移除 / 追加会同时同步运行中的场景（收起中的窗口会放回桌面），不需要关掉再打开。
 /// </summary>
-public sealed class SceneEditorWindow : Window
+public sealed class SceneEditorWindow : ToolWindowBase
 {
     private readonly TextBlock _name;
     private readonly TextBlock _windowSummary;
@@ -45,11 +46,10 @@ public sealed class SceneEditorWindow : Window
 
     public SceneEditorWindow()
     {
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        Title = "场景详情";
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        Background = Theme.PanelBackground;
         ShowInTaskbar = false;
-        Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Manual;
         Width = 440;
@@ -96,25 +96,7 @@ public sealed class SceneEditorWindow : Window
     }
 
     /// <summary>移除场景里第 index 个窗口。</summary>
-    public event Action<int> RemoveWindowRequested;
-
-    /// <summary>把某个顶层窗口（句柄）追加进场景；场景运行中会立刻接入。</summary>
-    public event Action<long> AppendWindowRequested;
-
-    /// <summary>重新枚举这块屏幕上的可追加窗口。</summary>
-    public event Action RefreshListRequested;
-
-    public event Action RenameRequested;
-    public event Action DeleteRequested;
-
-    /// <summary>用户在编辑器里换了场景标识（颜色 / 数字 / 位置）。</summary>
-    public event Action<SceneBadge> BadgeChangeRequested;
-
-    /// <summary>右键改了调色板第 index 个色块（新颜色是 #RRGGBB）。</summary>
-    public event Action<int, string> PaletteColorRequested;
-
-    /// <summary>把这 8 个色块恢复成默认配色。</summary>
-    public event Action PaletteResetRequested;
+    public event Action<ShellCommand> CommandRequested;
 
     /// <summary>AppShell 把当前生效的调色板推过来：只重建颜色一行，不影响其它内容。</summary>
     public void SetPalette(IReadOnlyList<string> palette)
@@ -186,8 +168,7 @@ public sealed class SceneEditorWindow : Window
 
     private FrameworkElement BuildRoot()
     {
-        var stack = new StackPanel { Margin = new Thickness(18, 4, 18, 16) };
-        stack.Children.Add(Ui.DragHandle(this));
+        var stack = new StackPanel { Margin = new Thickness(18, 12, 18, 16) };
         stack.Children.Add(BuildHeader());
         stack.Children.Add(BuildBadgeSection());
         stack.Children.Add(_runningHint);
@@ -211,23 +192,8 @@ public sealed class SceneEditorWindow : Window
         host.Children.Add(_scroll);
         host.Children.Add(BuildResizeGrip());
 
-        var root = new Border
-        {
-            Background = Theme.PanelBackground,
-            BorderBrush = Theme.PanelBorder,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(16),
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 30,
-                ShadowDepth = 8,
-                Opacity = 0.55,
-                Color = Colors.Black
-            },
-            Child = host
-        };
-        Ui.EnableDrag(root, this);
-        return root;
+        // 原生窗口已经提供边框和标题栏，内容区不再重复圆角外框。
+        return new Border { Background = Theme.PanelBackground, Child = host };
     }
 
     /// <summary>右下角的调整手柄：拖动按像素改宽高，窗口高度不跟内容无限增长。</summary>
@@ -235,42 +201,24 @@ public sealed class SceneEditorWindow : Window
 
     private FrameworkElement BuildHeader()
     {
-        var grid = new Grid { Background = Brushes.Transparent, MinHeight = 32 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // 静态标题和关闭按钮交给原生标题栏；内容区只保留会变化的场景名。
+        _name.Margin = new Thickness(0, 0, 0, 2);
+        return _name;
+    }
 
-        var texts = new StackPanel();
-        texts.Children.Add(Ui.Text("场景详情", 15, FontWeights.SemiBold, Theme.TextPrimary));
-        texts.Children.Add(_name);
-        Grid.SetColumn(texts, 0);
-        grid.Children.Add(texts);
-
-        var close = new Border
-        {
-            Background = Brushes.Transparent,
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(9, 3, 9, 5),
-            Child = Ui.Text("✕", 12, FontWeights.Normal, Theme.TextSecondary),
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        close.MouseEnter += (_, _) => close.Background = Theme.PanelCardHover;
-        close.MouseLeave += (_, _) => close.Background = Brushes.Transparent;
-        close.MouseLeftButtonDown += (_, e) => e.Handled = true;
-        close.MouseLeftButtonUp += (_, e) =>
-        {
-            e.Handled = true;
-            Close();
-        };
-        Grid.SetColumn(close, 1);
-        grid.Children.Add(close);
-        return grid;
+    /// <summary>合并任务栏下位置由 Windows 固定，左侧/右侧选项没有可见效果。</summary>
+    public void SetTaskbarCombined(bool combined)
+    {
+        _positionRow.IsEnabled = !combined;
+        _positionRow.ToolTip = combined
+            ? "合并任务栏下标识位置由 Windows 固定；把任务栏设为「从不合并」后可调"
+            : null;
     }
 
     private FrameworkElement BuildBadgeSection()
     {
         var panel = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
-        panel.Children.Add(SectionTitle("场景标识（叠在任务栏窗口图标的左上角或右上角）"));
+        panel.Children.Add(SectionTitle("场景标识（拆分任务栏可调位置）"));
         panel.Children.Add(BuildChoiceRow("位置", _positionRow));
         panel.Children.Add(BuildChoiceRow("数字", _numberRow));
         panel.Children.Add(BuildChoiceRow("颜色", _colorRow));
@@ -329,7 +277,7 @@ public sealed class SceneEditorWindow : Window
         }
 
         var reset = Ui.Id(
-            Ui.ActionButton("恢复默认", () => PaletteResetRequested?.Invoke()), "editor.paletteReset");
+            Ui.ActionButton("恢复默认", () => CommandRequested?.Invoke(new ResetPaletteCommand())), "editor.paletteReset");
         reset.Margin = new Thickness(4, 2, 0, 2);
         reset.ToolTip = "把这 8 个颜色恢复成默认配色；用了这些颜色的场景会按色块位置跟着换回来";
         _colorRow.Children.Add(reset);
@@ -353,7 +301,7 @@ public sealed class SceneEditorWindow : Window
 
         string picked = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
         if (string.Equals(picked, color, StringComparison.OrdinalIgnoreCase)) return;
-        PaletteColorRequested?.Invoke(index, picked);
+        CommandRequested?.Invoke(new SetPaletteColorCommand(index, picked));
     }
 
     private static System.Drawing.Color ToDrawingColor(string hex)
@@ -382,7 +330,7 @@ public sealed class SceneEditorWindow : Window
 
         _badge = normalized;
         RebuildBadgeRows();
-        BadgeChangeRequested?.Invoke(_badge);
+        CommandRequested?.Invoke(new SetSceneBadgeCommand(_detailId, _badge));
     }
 
     private Border ChoiceCell(string text, bool selected, Action onClick)
@@ -494,7 +442,7 @@ public sealed class SceneEditorWindow : Window
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.Children.Add(SectionTitle("追加窗口（这块屏幕上的全部窗口）"));
 
-        var refresh = Ui.Id(Ui.ActionButton("刷新", () => RefreshListRequested?.Invoke()), "editor.refresh");
+        var refresh = Ui.Id(Ui.ActionButton("刷新", () => CommandRequested?.Invoke(new RefreshSceneEditorCommand(_detailId))), "editor.refresh");
         refresh.VerticalAlignment = VerticalAlignment.Center;
         refresh.ToolTip = "重新扫描这块屏幕上的窗口";
         Grid.SetColumn(refresh, 1);
@@ -512,11 +460,11 @@ public sealed class SceneEditorWindow : Window
         var panel = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
         var actions = new WrapPanel();
 
-        var rename = Ui.Id(Ui.ActionButton("重命名场景", () => RenameRequested?.Invoke()), "editor.rename");
+        var rename = Ui.Id(Ui.ActionButton("重命名场景", () => CommandRequested?.Invoke(new RenameSceneCommand(_detailId))), "editor.rename");
         rename.Margin = new Thickness(0, 0, 8, 6);
         actions.Children.Add(rename);
 
-        var delete = Ui.Id(Ui.DangerButton("删除场景", () => DeleteRequested?.Invoke()), "editor.delete");
+        var delete = Ui.Id(Ui.DangerButton("删除场景", () => CommandRequested?.Invoke(new DeleteSceneCommand(_detailId))), "editor.delete");
         delete.Margin = new Thickness(0, 0, 8, 6);
         actions.Children.Add(delete);
         panel.Children.Add(actions);
@@ -565,7 +513,7 @@ public sealed class SceneEditorWindow : Window
 
         int index = item.Index;
         var remove = Ui.Id(
-            Ui.ActionButton("移除", () => RemoveWindowRequested?.Invoke(index), enabled: total > 1),
+            Ui.ActionButton("移除", () => CommandRequested?.Invoke(new RemoveSceneWindowCommand(_detailId, index)), enabled: total > 1),
             $"editor.remove.{index}");
         if (total <= 1) remove.ToolTip = "场景至少保留一个窗口；整个场景不要了请用「删除场景」";
         remove.Margin = new Thickness(8, 0, 0, 0);
@@ -634,7 +582,7 @@ public sealed class SceneEditorWindow : Window
 
         long handle = item.Handle;
         var append = Ui.Id(Ui.ActionButton(label,
-            () => AppendWindowRequested?.Invoke(handle), accent: enabled, enabled: enabled),
+            () => CommandRequested?.Invoke(new AppendSceneWindowCommand(_detailId, handle)), accent: enabled, enabled: enabled),
             $"editor.append.{index}");
         if (!item.CanAppend)
             append.ToolTip = item.InScene

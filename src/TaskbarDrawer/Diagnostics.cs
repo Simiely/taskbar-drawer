@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using TaskbarDrawer.Interop;
@@ -6,16 +7,32 @@ namespace TaskbarDrawer;
 
 /// <summary>
 /// 诊断日志：默认写在<b>程序所在目录</b>的 logs\app-yyyyMMdd.log（按天一个文件）。
-/// 程序目录不可写（例如装在 Program Files 又没提权）时退回
-/// %LOCALAPPDATA%\TaskbarDrawer\logs，并在首行说明实际路径。
-/// 超过 1 天的旧日志在启动与跨天时自动删除；写日志失败保持静默，绝不影响主流程。
+/// 日志先入有界队列，由后台线程按批落盘；写不进去时保持静默，绝不影响主流程。
+/// 超过 1 天的旧日志在启动与跨天时自动删除；退出前会 flush 已排队日志。
 /// </summary>
 public static class Diagnostics
 {
+    private const int MaxQueuedLines = 2048;
+    private const int MaxBatchLines = 64;
+
     private static readonly object WriteLock = new();
+    private static readonly BlockingCollection<string> Queue = new(MaxQueuedLines);
+    private static readonly Thread Writer = new(WriteLoop)
+    {
+        IsBackground = true,
+        Name = "TaskbarDrawer.LogWriter"
+    };
+
     private static Action _rescue;
     private static string _folder;
     private static string _day;
+    private static volatile bool _flushed;
+
+    static Diagnostics()
+    {
+        Writer.Start();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+    }
 
     /// <summary>日志目录；首次使用时探测可写性（程序目录优先）。</summary>
     private static string Folder
@@ -35,6 +52,7 @@ public static class Diagnostics
         {
             RunRescue();
             Write("unhandled", e.ExceptionObject as Exception);
+            Flush();
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
@@ -54,6 +72,7 @@ public static class Diagnostics
     {
         RunRescue();
         Write("dispatcher", exception);
+        Flush();
     }
 
     private static void RunRescue()
@@ -77,29 +96,53 @@ public static class Diagnostics
 
     private static void Append(string line)
     {
-        lock (WriteLock)
-        {
-            try
-            {
-                string folder = _folder ??= ResolveFolder();
-                string day = DateTime.Now.ToString("yyyyMMdd");
-                if (!string.Equals(day, _day, StringComparison.Ordinal))
-                {
-                    // 跨天：换新文件，顺手清掉超过 1 天的旧日志（一天只做一次）。
-                    _day = day;
-                    DeleteExpired(folder);
-                }
+        if (_flushed) return;
+        var stamped = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [T{Environment.CurrentManagedThreadId:D3}] {line}{Environment.NewLine}";
+        // 队列满时丢日志，不允许日志反过来阻塞业务线程。
+        _ = Queue.TryAdd(stamped);
+    }
 
-                string file = Path.Combine(folder, $"app-{day}.log");
-                File.AppendAllText(file,
-                    $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [T{Environment.CurrentManagedThreadId:D3}] {line}{Environment.NewLine}",
-                    Encoding.UTF8);
-            }
-            catch
-            {
-                // 日志写不进去时保持静默：这条路径可能在处理异常，不能反过来把进程带走。
-            }
+    private static void WriteLoop()
+    {
+        foreach (var first in Queue.GetConsumingEnumerable())
+        {
+            var batch = new List<string>(MaxBatchLines) { first };
+            while (batch.Count < MaxBatchLines && Queue.TryTake(out var next))
+                batch.Add(next);
+            WriteBatch(batch);
         }
+    }
+
+    private static void WriteBatch(List<string> batch)
+    {
+        try
+        {
+            string folder = Folder;
+            string day = DateTime.Now.ToString("yyyyMMdd");
+            if (!string.Equals(day, _day, StringComparison.Ordinal))
+            {
+                // 跨天：换新文件，顺手清掉超过 1 天的旧日志（一天只做一次）。
+                _day = day;
+                DeleteExpired(folder);
+            }
+
+            var builder = new StringBuilder();
+            foreach (var line in batch) builder.Append(line);
+            File.AppendAllText(Path.Combine(folder, $"app-{day}.log"), builder.ToString(), Encoding.UTF8);
+        }
+        catch
+        {
+            // 日志写不进去时保持静默：这条路径可能在处理异常，不能反过来把进程带走。
+        }
+    }
+
+    /// <summary>退出前把队列里剩下的日志写完；最多等 2 秒，避免卡死退出流程。</summary>
+    private static void Flush()
+    {
+        if (_flushed) return;
+        _flushed = true;
+        try { Queue.CompleteAdding(); } catch { /* 重复调用 */ }
+        try { Writer.Join(TimeSpan.FromSeconds(2)); } catch { /* 退出路径不抛异常 */ }
     }
 
     /// <summary>只保留最近 1 天的日志文件；更早的整份删除（含旧版 error-*.log）。</summary>

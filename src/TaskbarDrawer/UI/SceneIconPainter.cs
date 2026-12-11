@@ -88,7 +88,8 @@ public sealed class SceneIconPainter : ISceneIconPainter
             using (var dc = visual.RenderOpen())
             {
                 dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, size, size));
-                double diameter = size * 0.9;
+                // overlay 图标同样吃“标识大小”，否则合并任务栏上滑块看起来完全没效果。
+                double diameter = size * SceneIconMetrics.OverlayBadgeScale(_badgeScale);
                 DrawBadge(dc, SceneBadge.Coerce(badge),
                     new Point(size / 2.0, size / 2.0), diameter);
             }

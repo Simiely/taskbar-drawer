@@ -9,6 +9,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using TaskbarDrawer.Core;
+using TaskbarDrawer.Core.Commands;
 using TaskbarDrawer.Interop;
 using Forms = System.Windows.Forms;
 using static TaskbarDrawer.UI.Ui;
@@ -20,7 +21,7 @@ namespace TaskbarDrawer.UI;
 /// 内容分三块——场景（运行中 + 已关闭，逐行收起 / 展开）、开关（iOS 风格）、新建场景热键（查看 + 录制修改）。
 /// 关闭面板只隐藏，不退出程序；按 Esc 也能收起。
 /// </summary>
-public sealed class MainPanelWindow : Window
+public sealed class MainPanelWindow : ToolWindowBase
 {
     private const double PanelWidth = 400;
     private const double EstimatedHeight = 640;
@@ -50,8 +51,6 @@ public sealed class MainPanelWindow : Window
     private readonly TextBlock _stashHotkeyValue;
     private readonly TextBlock _stashEditLabel;
     private readonly TextBlock _status;
-    private Slider _appIconSlider;
-    private TextBlock _appIconValue;
     private Slider _badgeSlider;
     private TextBlock _badgeValue;
 
@@ -66,11 +65,10 @@ public sealed class MainPanelWindow : Window
 
     public MainPanelWindow()
     {
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        Title = "任务栏收纳";
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        Background = Theme.PanelBackground;
         ShowInTaskbar = false;
-        Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
         SizeToContent = SizeToContent.Height;
@@ -84,22 +82,22 @@ public sealed class MainPanelWindow : Window
         _emptyHint.Margin = new Thickness(2, 8, 0, 0);
 
         _singleRow = new ToggleRow("单窗口模式", null,
-            value => SingleWindowRequested?.Invoke(value), "panel.singleWindow");
-        _exclusionRow = new NavRow("排除管理", () => ExclusionsRequested?.Invoke(), "panel.exclusions");
+            value => CommandRequested?.Invoke(new SetSingleWindowCommand(value)), "panel.singleWindow");
+        _exclusionRow = new NavRow("排除管理", () => CommandRequested?.Invoke(new OpenExclusionsCommand()), "panel.exclusions");
         _exclusionRow.Root.ToolTip =
             "在右侧打开排除管理：勾选 / 添加不参与单窗口模式的应用；资源管理器是内置项，可关不可删";
         _autoStartRow = new ToggleRow("开机自启", null,
-            value => AutoStartRequested?.Invoke(value), "panel.autoStart");
+            value => CommandRequested?.Invoke(new SetAutoStartCommand(value)), "panel.autoStart");
         _taskbarDropRow = new ToggleRow("拖放打开", "拖文件到图标上打开",
-            value => TaskbarDropRequested?.Invoke(value), "panel.taskbarDrop");
+            value => CommandRequested?.Invoke(new SetTaskbarDropCommand(value)), "panel.taskbarDrop");
         _taskbarDropRow.Root.ToolTip = "把文件拖到任务栏图标上，用对应应用打开";
 
         _monitorNetRow = new ToggleRow("网速", null,
-            value => MonitorNetworkRequested?.Invoke(value), "panel.monitorNet");
+            value => CommandRequested?.Invoke(new SetMonitorFlagCommand(MonitorKind.Network, value)), "panel.monitorNet");
         _monitorCpuRow = new ToggleRow("CPU", null,
-            value => MonitorCpuRequested?.Invoke(value), "panel.monitorCpu");
+            value => CommandRequested?.Invoke(new SetMonitorFlagCommand(MonitorKind.Cpu, value)), "panel.monitorCpu");
         _monitorMemRow = new ToggleRow("内存", null,
-            value => MonitorMemoryRequested?.Invoke(value), "panel.monitorMem");
+            value => CommandRequested?.Invoke(new SetMonitorFlagCommand(MonitorKind.Memory, value)), "panel.monitorMem");
         _monitorIntervalRow = new NavRow("刷新间隔", CycleMonitorInterval, "panel.monitorInterval");
         _monitorIntervalRow.SetSummary("1 秒");
         _networkInterfaceRow = new NavRow("网卡", ShowNetworkInterfaceMenu, "panel.networkInterface");
@@ -109,7 +107,7 @@ public sealed class MainPanelWindow : Window
         _networkInterfaceMenu = new StackPanel();
         _networkInterfacePopup = new Popup
         {
-            AllowsTransparency = true,
+            AllowsTransparency = false,
             StaysOpen = false,
             PlacementTarget = _networkInterfaceRow.Root,
             Placement = PlacementMode.Bottom,
@@ -147,6 +145,8 @@ public sealed class MainPanelWindow : Window
         _status = Text("", 11, FontWeights.Normal, Theme.TextMuted);
         _status.Margin = new Thickness(2, 10, 0, 0);
         _status.TextWrapping = TextWrapping.Wrap;
+        // 空状态文本不占位：主面板底部不再凭空多一行。
+        _status.Visibility = Visibility.Collapsed;
 
         var stashEdit = Ui.Id(
             Ui.ActionButton("修改", () => StartRecording(), accent: false, enabled: true, out _stashEditLabel),
@@ -166,40 +166,8 @@ public sealed class MainPanelWindow : Window
         };
     }
 
-    public event Action StashRequested;
-    public event Action<int> SceneToggleRequested;
-    public event Action<int> SceneCloseRequested;
-    public event Action<string> SavedToggleRequested;
+    public event Action<ShellCommand> CommandRequested;
 
-    /// <summary>打开场景详情（移除 / 追加窗口、重命名、删除、换标识）。</summary>
-    public event Action<string> SavedEditRequested;
-
-    /// <summary>打开说明窗口（软件截图 + 标注）。</summary>
-    public event Action HelpRequested;
-    public event Action ExpandLatestRequested;
-    public event Action ExpandAllRequested;
-    public event Action<bool> SingleWindowRequested;
-
-    /// <summary>打开右侧的排除管理窗。</summary>
-    public event Action ExclusionsRequested;
-    public event Action<bool> AutoStartRequested;
-    public event Action<bool> TaskbarDropRequested;
-    public event Action<bool> MonitorNetworkRequested;
-    public event Action<bool> MonitorCpuRequested;
-    public event Action<bool> MonitorMemoryRequested;
-    public event Action<int> MonitorIntervalRequested;
-
-    /// <summary>网卡选择变化：空字符串 = 自动，否则是 NetworkInterface.Id。</summary>
-    public event Action<string> NetworkInterfaceRequested;
-    public event Action<uint, uint> HotkeyChangeRequested;
-
-    /// <summary>场景图标里程序原图标的大小（比例 0.55–1.0）。</summary>
-    public event Action<double> AppIconScaleRequested;
-
-    /// <summary>场景图标里场景标识的大小（比例 0.25–0.65）。</summary>
-    public event Action<double> SceneBadgeScaleRequested;
-
-    /// <summary>面板隐藏时抛出当前位置（DIP），由组合根写入配置。</summary>
     public event Action<double, double> PositionChanged;
 
     /// <summary>上次关闭时记住的位置；null 表示还没记录过（按光标所在屏右下角弹出）。</summary>
@@ -295,13 +263,19 @@ public sealed class MainPanelWindow : Window
 
     public void SetAutoStart(bool value) => _autoStartRow.Set(value);
 
-    /// <summary>把配置里的两个尺寸套到滑块上（0.8 → 80%）。</summary>
-    public void SetSceneIconSizes(double appIconScale, double badgeScale)
+    /// <summary>把配置里的标识比例套到滑块上（0.5 → 50%）。</summary>
+    public void SetBadgeScale(double badgeScale)
     {
-        _appIconSlider.Value = Math.Round(SceneIconMetrics.ClampAppIconScale(appIconScale) * 100);
-        _appIconValue.Text = $"{_appIconSlider.Value:0}%";
         _badgeSlider.Value = Math.Round(SceneIconMetrics.ClampBadgeScale(badgeScale) * 100);
         _badgeValue.Text = $"{_badgeSlider.Value:0}%";
+    }
+
+    /// <summary>底部提示统一走这里；空文案收起，避免留一块固定占位。</summary>
+    private void ShowStatus(string text, Brush brush)
+    {
+        _status.Text = text;
+        _status.Foreground = brush;
+        _status.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public void SetHotkeyText(string gesture) => _stashHotkeyValue.Text = gesture;
@@ -313,13 +287,11 @@ public sealed class MainPanelWindow : Window
         if (success)
         {
             SetHotkeyText(gesture);
-            _status.Foreground = Theme.TextMuted;
-            _status.Text = $"已改为 {gesture}";
+            ShowStatus($"已改为 {gesture}", Theme.TextMuted);
         }
         else
         {
-            _status.Foreground = Theme.DangerBrush;
-            _status.Text = error;
+            ShowStatus(error, Theme.DangerBrush);
         }
     }
 
@@ -350,6 +322,13 @@ public sealed class MainPanelWindow : Window
 
     /// <summary>退出程序时置 true：允许真正关闭窗口，否则 Closing 一律转成隐藏。</summary>
     public bool AllowClose { get; set; }
+
+    /// <summary>标题栏和面板底部同时显示版本号；每轮迭代由 AppShell 传入。</summary>
+    public void SetVersion(string version)
+    {
+        if (string.IsNullOrWhiteSpace(version)) return;
+        Title = $"任务栏收纳 v{version}";
+    }
 
     /// <summary>把上一次的位置套上去；没记录返回 false。</summary>
     private bool TryRestorePosition()
@@ -416,8 +395,7 @@ public sealed class MainPanelWindow : Window
         // 结果热键被永久忽略、用户以为程序坏了。这里主动收尾。
         if (!_recording) return;
         StopRecording();
-        _status.Foreground = Theme.TextMuted;
-        _status.Text = "已取消修改";
+        ShowStatus("已取消修改", Theme.TextMuted);
     }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
@@ -450,29 +428,26 @@ public sealed class MainPanelWindow : Window
         if (key == Key.Escape)
         {
             StopRecording();
-            _status.Foreground = Theme.TextMuted;
-            _status.Text = "已取消修改";
+            ShowStatus("已取消修改", Theme.TextMuted);
             return;
         }
 
         if (IsModifierKey(key) || e.IsRepeat)
         {
-            _status.Foreground = Theme.TextMuted;
-            _status.Text = "继续按一个非修饰键（如 S、F2、Space）";
+            ShowStatus("继续按一个非修饰键（如 S、F2、Space）", Theme.TextMuted);
             return;
         }
 
         uint modifiers = ModifierBits();
         if ((modifiers & (NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_WIN)) == 0)
         {
-            _status.Foreground = Theme.DangerBrush;
-            _status.Text = "快捷键至少要包含 Ctrl / Alt / Win 之一";
+            ShowStatus("快捷键至少要包含 Ctrl / Alt / Win 之一", Theme.DangerBrush);
             return;
         }
 
         uint virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
         if (virtualKey == 0) return;
-        HotkeyChangeRequested?.Invoke(modifiers, virtualKey);
+        CommandRequested?.Invoke(new ChangeHotkeyCommand(modifiers, virtualKey));
     }
 
     private void StartRecording()
@@ -480,8 +455,7 @@ public sealed class MainPanelWindow : Window
         _recording = true;
         _stashEditLabel.Text = "按下…";
         _stashEditLabel.Foreground = Theme.AccentBrush;
-        _status.Foreground = Theme.TextMuted;
-        _status.Text = "按下新的组合键（需含 Ctrl / Alt / Win），Esc 取消";
+        ShowStatus("按下新的组合键（需含 Ctrl / Alt / Win），Esc 取消", Theme.TextMuted);
     }
 
     private void StopRecording()
@@ -510,30 +484,14 @@ public sealed class MainPanelWindow : Window
 
     private FrameworkElement BuildRoot(Button stashEdit)
     {
-        var root = new Border
-        {
-            Background = Theme.PanelBackground,
-            BorderBrush = Theme.PanelBorder,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(18),
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 34,
-                ShadowDepth = 8,
-                Opacity = 0.55,
-                Color = Colors.Black
-            }
-        };
+        // 原生窗口已经有边框、标题栏和关闭按钮：内容区不再画圆角外框，也不再重复标题。
+        var root = new Border { Background = Theme.PanelBackground };
 
-        var stack = new StackPanel { Margin = new Thickness(20, 4, 20, 18) };
-        // 顶部一条明确的拖动区；面板其余空白 / 文字处也能拖（按钮、卡片、滑块不抢）。
-        stack.Children.Add(Ui.DragHandle(this));
-        stack.Children.Add(BuildHeader());
+        var stack = new StackPanel { Margin = new Thickness(20, 13, 20, 12) };
         stack.Children.Add(BuildScenes());
         stack.Children.Add(Ui.Divider());
         stack.Children.Add(BuildToggles());
         stack.Children.Add(BuildMonitor());
-        stack.Children.Add(BuildAppearance());
         stack.Children.Add(Ui.Divider());
         stack.Children.Add(BuildHotkeys(stashEdit));
 
@@ -548,58 +506,41 @@ public sealed class MainPanelWindow : Window
         };
         Ui.ApplyDarkScrollBars(_rootScroll);
         root.Child = _rootScroll;
-        Ui.EnableDrag(root, this);
         return root;
-    }
-
-    private FrameworkElement BuildHeader()
-    {
-        var grid = new Grid { Background = Brushes.Transparent, MinHeight = 34 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var title = Text("任务栏收纳", 16, FontWeights.SemiBold, Theme.TextPrimary);
-        title.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(title, 0);
-        grid.Children.Add(title);
-
-        var help = Ui.Id(Ui.ActionButton("说明", () => HelpRequested?.Invoke()), "panel.help");
-        help.Background = Brushes.Transparent;
-        help.Margin = new Thickness(0, 0, 4, 0);
-        help.ToolTip = "打开使用说明：软件截图 + 操作标注";
-        help.MouseEnter += (_, _) => help.Background = Theme.PanelCardHover;
-        help.MouseLeave += (_, _) => help.Background = Brushes.Transparent;
-        Grid.SetColumn(help, 1);
-        grid.Children.Add(help);
-
-        var close = Ui.Id(Ui.ActionButton("✕", Hide), "panel.close");
-        close.Background = Brushes.Transparent;
-        close.VerticalAlignment = VerticalAlignment.Top;
-        close.MouseEnter += (_, _) => close.Background = Theme.PanelCardHover;
-        close.MouseLeave += (_, _) => close.Background = Brushes.Transparent;
-        Grid.SetColumn(close, 2);
-        grid.Children.Add(close);
-        return grid;
     }
 
     private FrameworkElement BuildScenes()
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
+        var panel = new StackPanel();
 
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition());
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = Text("场景", 11, FontWeights.SemiBold, Theme.TextSecondary);
         title.Margin = new Thickness(2, 0, 0, 0);
         head.Children.Add(title);
         _summary.HorizontalAlignment = HorizontalAlignment.Right;
-        _summary.Margin = new Thickness(0, 0, 2, 0);
+        _summary.Margin = new Thickness(0, 0, 8, 0);
         Grid.SetColumn(_summary, 1);
         head.Children.Add(_summary);
+
+        // 「说明」从顶栏挪到场景标题右侧，省掉一整行上下空间。
+        var help = Ui.Id(Ui.ActionButton("说明", () => CommandRequested?.Invoke(new OpenHelpCommand())), "panel.help");
+        help.Background = Theme.PanelBackground;
+        help.FontSize = 10.5;
+        help.Padding = new Thickness(0);
+        help.MinHeight = 0;
+        help.Height = 18;
+        help.VerticalAlignment = VerticalAlignment.Center;
+        help.ToolTip = "打开使用说明：软件截图 + 操作标注";
+        help.MouseEnter += (_, _) => help.Background = Theme.PanelCardHover;
+        help.MouseLeave += (_, _) => help.Background = Theme.PanelBackground;
+        Grid.SetColumn(help, 2);
+        head.Children.Add(help);
         panel.Children.Add(head);
 
-        _sceneList.Margin = new Thickness(0, 8, 0, 0);
+        _sceneList.Margin = new Thickness(0, 6, 0, 0);
 
         // 场景多了会把面板顶出屏幕：给列表一个高度上限并允许滚动，否则底部几行永远点不到。
         _sceneScroll = new ScrollViewer
@@ -614,18 +555,18 @@ public sealed class MainPanelWindow : Window
         panel.Children.Add(_emptyHint);
 
         // 三个动作会自动换行，窄屏 / 大字号下也不会挤出面板。
-        var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         var stashAction = Ui.Id(
-            Ui.ActionButton("＋ 新建场景", () => StashRequested?.Invoke(), accent: true), "panel.newScene");
+            Ui.ActionButton("＋ 新建场景", () => CommandRequested?.Invoke(new NewSceneCommand()), accent: true), "panel.newScene");
         stashAction.Margin = new Thickness(0, 0, 8, 6);
         stashAction.ToolTip = "把当前显示器上可见的窗口收成一个新场景并保存，任务栏留一枚带彩色圆点的胶囊";
         actions.Children.Add(stashAction);
         var latestAction = Ui.Id(
-            Ui.ActionButton("展开最近的场景", () => ExpandLatestRequested?.Invoke()), "panel.expandLatest");
+            Ui.ActionButton("展开最近的场景", () => CommandRequested?.Invoke(new ExpandLatestCommand())), "panel.expandLatest");
         latestAction.Margin = new Thickness(0, 0, 8, 6);
         actions.Children.Add(latestAction);
         var allAction = Ui.Id(
-            Ui.ActionButton("全部展开", () => ExpandAllRequested?.Invoke()), "panel.expandAll");
+            Ui.ActionButton("全部展开", () => CommandRequested?.Invoke(new ExpandAllCommand())), "panel.expandAll");
         allAction.Margin = new Thickness(0, 0, 8, 6);
         actions.Children.Add(allAction);
         panel.Children.Add(actions);
@@ -634,7 +575,7 @@ public sealed class MainPanelWindow : Window
 
     private FrameworkElement BuildToggles()
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+        var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         var title = Text("开关", 11, FontWeights.SemiBold, Theme.TextSecondary);
         title.Margin = new Thickness(2, 0, 0, 0);
         panel.Children.Add(title);
@@ -652,7 +593,7 @@ public sealed class MainPanelWindow : Window
     /// <summary>系统监控：开关两列排布 + 刷新间隔，默认全关。</summary>
     private FrameworkElement BuildMonitor()
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+        var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         var title = Text("系统监控", 11, FontWeights.SemiBold, Theme.TextSecondary);
         title.Margin = new Thickness(2, 0, 0, 0);
         panel.Children.Add(title);
@@ -665,8 +606,16 @@ public sealed class MainPanelWindow : Window
         AddGridRow(toggles, _monitorMemRow.Root, 1, 1);
         panel.Children.Add(toggles);
 
-        _monitorIntervalRow.Root.Margin = new Thickness(0, 8, 0, 0);
-        panel.Children.Add(_monitorIntervalRow.Root);
+        // 刷新间隔与标识大小并排：少一行「外观」，下方不再空一块。
+        var footer = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        footer.ColumnDefinitions.Add(new ColumnDefinition());
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(178) });
+        _monitorIntervalRow.Root.Margin = new Thickness(0, 0, 6, 0);
+        footer.Children.Add(_monitorIntervalRow.Root);
+        var badgeField = BuildBadgeScaleField();
+        Grid.SetColumn(badgeField, 1);
+        footer.Children.Add(badgeField);
+        panel.Children.Add(footer);
         return panel;
     }
 
@@ -694,7 +643,7 @@ public sealed class MainPanelWindow : Window
     {
         _monitorInterval = MonitorIntervalRules.Next(_monitorInterval);
         _monitorIntervalRow.SetSummary(MonitorIntervalRules.Describe(_monitorInterval));
-        MonitorIntervalRequested?.Invoke(_monitorInterval);
+        CommandRequested?.Invoke(new SetMonitorIntervalCommand(_monitorInterval));
     }
 
     /// <summary>外部同步拖放开关：只更新视觉，不回调。</summary>
@@ -828,7 +777,7 @@ public sealed class MainPanelWindow : Window
         {
             _networkInterfaceId = id;
             UpdateNetworkInterfaceSummary();
-            NetworkInterfaceRequested?.Invoke(id);
+            CommandRequested?.Invoke(new SetNetworkInterfaceCommand(id));
             _networkInterfacePopup.IsOpen = false;
         }, null, new Thickness(8, 7, 8, 7), $"网卡 {name}");
         button.Margin = new Thickness(0, 1, 0, 1);
@@ -846,99 +795,56 @@ public sealed class MainPanelWindow : Window
             NetworkInterfacePresentation.Summary(statuses, _networkInterfaceId));
     }
 
-    /// <summary>外观：任务栏合成图标里原图标多大、角上的场景标识多大，随时可调。</summary>
-    private FrameworkElement BuildAppearance()
-    {
-        var panel = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
-        var title = Text("外观", 11, FontWeights.SemiBold, Theme.TextSecondary);
-        title.Margin = new Thickness(2, 0, 0, 0);
-        panel.Children.Add(title);
-
-        panel.Children.Add(BuildSizeRow(
-            "程序图标大小", SceneIconMetrics.DefaultAppIconScale * 100,
-            SceneIconMetrics.MinAppIconScale * 100, SceneIconMetrics.MaxAppIconScale * 100,
-            v => AppIconScaleRequested?.Invoke(v), out _appIconSlider, out _appIconValue,
-            "标识大小", SceneIconMetrics.DefaultBadgeScale * 100,
-            SceneIconMetrics.MinBadgeScale * 100, SceneIconMetrics.MaxBadgeScale * 100,
-            v => SceneBadgeScaleRequested?.Invoke(v), out _badgeSlider, out _badgeValue));
-
-        Ui.Id(_appIconSlider, "panel.appIconScale");
-        Ui.Id(_badgeSlider, "panel.badgeScale");
-        return panel;
-    }
-
-    /// <summary>一行并排放两组「标签 + 百分比 + 滑块」，省掉一整行高度。</summary>
-    private FrameworkElement BuildSizeRow(
-        string leftLabel, double leftInitial, double leftMin, double leftMax,
-        Action<double> leftChanged, out Slider leftSlider, out TextBlock leftValue,
-        string rightLabel, double rightInitial, double rightMin, double rightMax,
-        Action<double> rightChanged, out Slider rightSlider, out TextBlock rightValue)
-    {
-        var grid = new Grid { Margin = new Thickness(2, 8, 2, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-
-        var left = BuildSizeField(leftLabel, leftMin, leftMax, leftInitial, leftChanged,
-            out leftSlider, out leftValue);
-        Grid.SetColumn(left, 0);
-        grid.Children.Add(left);
-
-        var right = BuildSizeField(rightLabel, rightMin, rightMax, rightInitial, rightChanged,
-            out rightSlider, out rightValue);
-        Grid.SetColumn(right, 2);
-        grid.Children.Add(right);
-        return grid;
-    }
-
-    /// <summary>一组「标签 + 百分比」标题加滑块；拖动时实时回调百分比对应的小数。</summary>
-    private FrameworkElement BuildSizeField(string label, double min, double max, double initial,
-        Action<double> changed, out Slider slider, out TextBlock value)
+    /// <summary>紧凑的「标识大小」滑块：放在刷新间隔右侧，不再单独占一块外观区。</summary>
+    private FrameworkElement BuildBadgeScaleField()
     {
         var stack = new StackPanel();
-
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition());
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var name = Text(label, 11.5, FontWeights.Normal, Theme.TextPrimary);
+        var name = Text("标识大小", 10.5, FontWeights.Normal, Theme.TextPrimary);
         name.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(name, 0);
         head.Children.Add(name);
-
-        value = Text($"{initial:0}%", 11, FontWeights.SemiBold, Theme.TextPrimary);
-        value.MinWidth = 30;
-        value.TextAlignment = TextAlignment.Right;
-        value.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(value, 1);
-        head.Children.Add(value);
-
+        _badgeValue = Text($"{SceneIconMetrics.DefaultBadgeScale * 100:0}%", 10.5,
+            FontWeights.SemiBold, Theme.TextPrimary);
+        _badgeValue.HorizontalAlignment = HorizontalAlignment.Right;
+        _badgeValue.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_badgeValue, 1);
+        head.Children.Add(_badgeValue);
         stack.Children.Add(head);
 
-        slider = new Slider
+        _badgeSlider = new Slider
         {
-            Minimum = min,
-            Maximum = max,
+            Minimum = SceneIconMetrics.MinBadgeScale * 100,
+            Maximum = SceneIconMetrics.MaxBadgeScale * 100,
             TickFrequency = 1,
             IsSnapToTickEnabled = true,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 2, 0, 0),
-            Value = initial
+            Margin = new Thickness(0, 1, 0, 0),
+            Value = SceneIconMetrics.DefaultBadgeScale * 100
         };
-        TextBlock label2 = value;
-        slider.ValueChanged += (_, e) =>
+        _badgeSlider.ValueChanged += (_, e) =>
         {
-            label2.Text = $"{e.NewValue:0}%";
-            changed(e.NewValue / 100.0);
+            _badgeValue.Text = $"{e.NewValue:0}%";
+            CommandRequested?.Invoke(new SetSceneBadgeScaleCommand(e.NewValue / 100.0));
         };
-        stack.Children.Add(slider);
+        Ui.Id(_badgeSlider, "panel.badgeScale");
+        stack.Children.Add(_badgeSlider);
 
-        return stack;
+        return new Border
+        {
+            Background = Theme.PanelCard,
+            BorderBrush = Theme.PanelBorder,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 6, 10, 6),
+            Child = stack,
+            ToolTip = "场景标识（圆点 / 数字）的大小；合并任务栏下显示在按钮右下角"
+        };
     }
 
     private FrameworkElement BuildHotkeys(Button stashEdit)
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
+        var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         var title = Text("快捷键", 11, FontWeights.SemiBold, Theme.TextSecondary);
         title.Margin = new Thickness(2, 0, 0, 0);
         panel.Children.Add(title);
@@ -1031,7 +937,7 @@ public sealed class MainPanelWindow : Window
 
         // 收起 / 展开点这一行；「关闭窗口」是真的关，「编辑」只改保存的快照。
         var close = Ui.Id(
-            Ui.ActionButton("关闭窗口", () => SceneCloseRequested?.Invoke(id)),
+            Ui.ActionButton("关闭窗口", () => CommandRequested?.Invoke(new CloseSceneWindowsCommand(id))),
             $"panel.scene.{id}.close");
         close.Margin = new Thickness(0, 0, 6, 0);
         close.VerticalAlignment = VerticalAlignment.Center;
@@ -1042,7 +948,7 @@ public sealed class MainPanelWindow : Window
         if (!string.IsNullOrEmpty(savedId))
         {
             var edit = Ui.Id(
-                Ui.ActionButton("详情", () => SavedEditRequested?.Invoke(savedId), accent: true),
+                Ui.ActionButton("详情", () => CommandRequested?.Invoke(new OpenSceneEditorCommand(savedId)), accent: true),
                 $"panel.scene.{id}.detail");
             edit.VerticalAlignment = VerticalAlignment.Center;
             edit.ToolTip = "在面板旁边打开场景详情：移除 / 追加窗口、换标识、重命名或删除；再次点击同一场景的详情可收起";
@@ -1050,7 +956,7 @@ public sealed class MainPanelWindow : Window
             grid.Children.Add(edit);
         }
 
-        return SceneCard(grid, () => SceneToggleRequested?.Invoke(id),
+        return SceneCard(grid, () => CommandRequested?.Invoke(new ToggleSceneCommand(id)),
             $"{group.CreatedAt:HH:mm} 新建场景 · 现在是{group.State}\n点这一行收起 / 展开",
             $"panel.scene.{id}", group.Name);
     }
@@ -1087,7 +993,7 @@ public sealed class MainPanelWindow : Window
 
         string id = group.Id;
         var toggle = Ui.Id(
-            Ui.ActionButton("打开", () => SavedToggleRequested?.Invoke(id), accent: true),
+            Ui.ActionButton("打开", () => CommandRequested?.Invoke(new RestoreSceneCommand(id)), accent: true),
             $"panel.saved.{id}.open");
         toggle.Margin = new Thickness(0, 0, 6, 0);
         toggle.VerticalAlignment = VerticalAlignment.Center;
@@ -1096,14 +1002,14 @@ public sealed class MainPanelWindow : Window
         grid.Children.Add(toggle);
 
         var edit = Ui.Id(
-            Ui.ActionButton("详情", () => SavedEditRequested?.Invoke(id)),
+            Ui.ActionButton("详情", () => CommandRequested?.Invoke(new OpenSceneEditorCommand(id))),
             $"panel.saved.{id}.detail");
         edit.VerticalAlignment = VerticalAlignment.Center;
         edit.ToolTip = "在面板旁边打开场景详情：移除 / 追加窗口、换标识、重命名或删除；再次点击同一场景的详情可收起";
         Grid.SetColumn(edit, 2);
         grid.Children.Add(edit);
 
-        return SceneCard(grid, () => SavedToggleRequested?.Invoke(id),
+        return SceneCard(grid, () => CommandRequested?.Invoke(new RestoreSceneCommand(id)),
             group.Titles.Count == 0
                 ? "场景保存的窗口记录\n点这一行打开"
                 : string.Join("\n", group.Titles.Take(6)) + "\n点这一行打开",

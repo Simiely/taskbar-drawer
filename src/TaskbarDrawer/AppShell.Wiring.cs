@@ -24,7 +24,8 @@ public sealed partial class AppShell
         _settings.SaveFailed += message => Safe("settings.save", () =>
             _dispatcher.BeginInvoke(new Action(() => Feedback(message)), DispatcherPriority.Background));
 
-        _sceneIcons = new SceneIconPainter(_settings.SceneAppIconSize, _settings.SceneBadgeSize);
+        // 程序图标大小不再提供控制项，合成图标统一用默认比例。
+        _sceneIcons = new SceneIconPainter(SceneIconMetrics.DefaultAppIconScale, _settings.SceneBadgeSize);
         _stash = new StashAllService(_sceneIcons);
         // Changed 是同步广播：UI 构建一旦抛异常，会沿「业务方法 → RunRules → 入口 Safe」冒泡，
         // 结果是状态已改、界面没刷、日志还记在错误的 scope 上。隔离必须在订阅处收口。
@@ -111,7 +112,19 @@ public sealed partial class AppShell
     {
         _metricsReader = new Win32SystemMetricsReader();
         _metrics = new SystemMetricsService(Dispatcher.CurrentDispatcher, _metricsReader);
-        _metrics.Updated += metrics => Safe("metrics.update", () => PublishStats(metrics));
+        // 采样已移到后台线程；这里只把最新快照低优先级投递到 UI，不阻塞采样循环。
+        _metrics.Updated += metrics => Safe("metrics.update", () =>
+        {
+            if (_disposed) return;
+            try
+            {
+                _dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_disposed) Safe("metrics.publish", () => PublishStats(metrics));
+                }), DispatcherPriority.Background);
+            }
+            catch { /* 退出过程中 Dispatcher 已关闭，丢弃这一帧 */ }
+        });
         ApplyMonitorSettings();
     }
 
@@ -127,9 +140,9 @@ public sealed partial class AppShell
     /// <summary>把一次采样推给胶囊层：横 / 竖两套文案与分段着色一起给，阈值判断只留在一处。</summary>
     private void PublishStats(SystemMetrics metrics)
     {
-        var (text, segments) = FormatMonitorText(metrics);
-        var (verticalText, verticalSegments) = FormatMonitorVerticalText(metrics);
-        _chips.SetStats(MonitorAny, text, MonitorWidthText(), MonitorTooltip,
+        var (text, segments) = MonitorPresentation.Horizontal(metrics, _settings);
+        var (verticalText, verticalSegments) = MonitorPresentation.Vertical(metrics, _settings);
+        _chips.SetStats(MonitorAny, text, MonitorPresentation.WidthText(_settings), MonitorPresentation.Tooltip,
             verticalText, segments, verticalSegments);
     }
 
@@ -176,77 +189,6 @@ public sealed partial class AppShell
     }
 
     private bool MonitorAny => _settings.MonitorCpu || _settings.MonitorMemory || _settings.MonitorNetwork;
-
-    /// <summary>
-    /// 横排监控文案：按项生成分段，CPU / 内存达到阈值时整段标红；网速永不告警。
-    /// Text 与 Segments 内容一致，Text 供 tooltip / 宽度模板使用。
-    /// </summary>
-    private (string Text, IReadOnlyList<ChipTextSegment> Segments) FormatMonitorText(SystemMetrics metrics)
-    {
-        var parts = new List<string>();
-        var segments = new List<ChipTextSegment>();
-
-        void Add(string part, bool alert)
-        {
-            if (parts.Count > 0) segments.Add(new ChipTextSegment("  ", false));
-            parts.Add(part);
-            segments.Add(new ChipTextSegment(part, alert));
-        }
-
-        if (_settings.MonitorNetwork)
-        {
-            string up = SystemMetricsMath.FormatSpeed(metrics.NetUpBytesPerSecond);
-            string down = SystemMetricsMath.FormatSpeed(metrics.NetDownBytesPerSecond);
-            Add($"↑{up} ↓{down}", false);
-        }
-        if (_settings.MonitorCpu)
-            Add($"CPU {metrics.CpuPercent:0}%", SystemMetricsMath.IsAlert(metrics.CpuPercent));
-        if (_settings.MonitorMemory)
-            Add($"内存 {metrics.MemoryPercent:0}%", SystemMetricsMath.IsAlert(metrics.MemoryPercent));
-
-        return (string.Join("  ", parts), segments);
-    }
-
-    /// <summary>竖排任务栏专用：每项一行，标签用完整词（CPU / 内存）；过高时整行标红。</summary>
-    private (string Text, IReadOnlyList<ChipTextSegment> Segments) FormatMonitorVerticalText(SystemMetrics metrics)
-    {
-        var lines = new List<string>();
-        var segments = new List<ChipTextSegment>();
-
-        void Add(string line, bool alert)
-        {
-            if (lines.Count > 0) segments.Add(new ChipTextSegment("\n", false));
-            lines.Add(line);
-            segments.Add(new ChipTextSegment(line, alert));
-        }
-
-        if (_settings.MonitorNetwork)
-        {
-            Add($"↑ {SystemMetricsMath.FormatSpeed(metrics.NetUpBytesPerSecond)}", false);
-            Add($"↓ {SystemMetricsMath.FormatSpeed(metrics.NetDownBytesPerSecond)}", false);
-        }
-        if (_settings.MonitorCpu)
-            Add($"CPU {metrics.CpuPercent:0}%", SystemMetricsMath.IsAlert(metrics.CpuPercent));
-        if (_settings.MonitorMemory)
-            Add($"内存 {metrics.MemoryPercent:0}%", SystemMetricsMath.IsAlert(metrics.MemoryPercent));
-
-        return (string.Join('\n', lines), segments);
-    }
-
-    /// <summary>
-    /// 宽度模板：取比常见值更宽的占位（9.99G / 100%），文本每秒变但宽度不变，
-    /// 避免整排胶囊跟着数字左右跳。
-    /// </summary>
-    private string MonitorWidthText()
-    {
-        var parts = new List<string>();
-        if (_settings.MonitorNetwork) parts.Add("↑9.99G ↓9.99G");
-        if (_settings.MonitorCpu) parts.Add("CPU 100%");
-        if (_settings.MonitorMemory) parts.Add("内存 100%");
-        return string.Join("  ", parts);
-    }
-
-    private static string MonitorTooltip => "系统监控：网速 / CPU / 内存，每秒刷新（可在主面板关闭）";
 
     /// <summary>任务栏胶囊：左键走规则入口，右键是三个显式命令。</summary>
     private void WireChips()
@@ -315,6 +257,7 @@ public sealed partial class AppShell
     private void WirePanel()
     {
         _panel = new MainPanelWindow();
+        _panel.SetVersion(ShortVersion);
         // 面板位置跨启动记忆：上次关在哪，下次就开在哪。
         if (_settings.HasPanelPosition)
             _panel.SavedPosition = (_settings.PanelLeft, _settings.PanelTop);
@@ -325,13 +268,8 @@ public sealed partial class AppShell
             _settings.HasPanelPosition = true;
             _settings.Save();
         });
-        _panel.StashRequested += () => Safe("panel.stash", () => NewScene());
-        _panel.SceneToggleRequested += id => Safe("panel.scene", () => ToggleScene(id, "panel"));
-        _panel.SceneCloseRequested += id => Safe("panel.closeScene", () => CloseRunningScene(id));
-        _panel.SavedToggleRequested += id => Safe("panel.savedToggle", () => RestoreScene(id));
-        _panel.SavedEditRequested += id => Safe("panel.savedEdit", () => OpenSceneEditor(id));
-        _panel.HelpRequested += () => Safe("panel.help", ShowHelp);
-        // 详情窗跟着面板走：面板收起（✕ / Esc）时一起关掉，不留一个孤立的侧窗。
+        _panel.CommandRequested += command => Safe("panel.command", () => ExecuteCommand(command));
+        // 详情窗跟着面板走：面板收起（原生 ✕ / Esc）时一起关掉，不留一个孤立的侧窗。
         _panel.IsVisibleChanged += (_, e) =>
         {
             if (!(bool)e.NewValue) Safe("panel.hide", () =>
@@ -341,26 +279,7 @@ public sealed partial class AppShell
                 CloseExclusionManager();
             });
         };
-        _panel.ExpandLatestRequested += () => Safe("panel.expandLatest", () => ExpandLatest());
-        _panel.ExpandAllRequested += () => Safe("panel.expandAll", () => ExpandAll());
-        _panel.SingleWindowRequested += value => Safe("panel.singleWindow", () => SetSingleWindowMode(value));
-        _panel.ExclusionsRequested += () => Safe("panel.exclusions", OpenExclusionManager);
-        _panel.AutoStartRequested += value => Safe("panel.autoStart", () => SetAutoStart(value));
-        _panel.TaskbarDropRequested += value => Safe("panel.taskbarDrop", () => SetTaskbarDropEnabled(value));
-        _panel.MonitorNetworkRequested += value => Safe("panel.monitorNet",
-            () => SetMonitorSetting(s => s.MonitorNetwork = value));
-        _panel.MonitorCpuRequested += value => Safe("panel.monitorCpu",
-            () => SetMonitorSetting(s => s.MonitorCpu = value));
-        _panel.MonitorMemoryRequested += value => Safe("panel.monitorMem",
-            () => SetMonitorSetting(s => s.MonitorMemory = value));
-        _panel.MonitorIntervalRequested += value => Safe("panel.monitorInterval",
-            () => SetMonitorSetting(s => s.MonitorIntervalSeconds = value));
-        _panel.NetworkInterfaceRequested += id => Safe("panel.networkInterface",
-            () => SetMonitorSetting(s => s.MonitorNetworkInterface = id));
         _panel.NetworkInterfaceChoicesProvider = BuildNetworkInterfaceChoices;
-        _panel.HotkeyChangeRequested += (modifiers, key) => Safe("panel.hotkey", () => ChangeHotkey(modifiers, key));
-        _panel.AppIconScaleRequested += value => Safe("panel.appIconSize", () => SetSceneIconSizes(value, null));
-        _panel.SceneBadgeScaleRequested += value => Safe("panel.badgeSize", () => SetSceneIconSizes(null, value));
     }
 
     /// <summary>打开主面板（已经打开就置前）：托盘双击 / 胶囊「打开主面板」/ 二次启动都走这里。</summary>
@@ -453,20 +372,8 @@ public sealed partial class AppShell
 
         var editor = new SceneEditorWindow();
         editor.SetPalette(_settings.BadgePalette());
-        editor.RemoveWindowRequested += index =>
-            Safe("sceneEditor.remove", () => RemoveSceneWindow(_sceneEditorId, index));
-        editor.AppendWindowRequested += handle =>
-            Safe("sceneEditor.append", () => AppendWindowToScene(_sceneEditorId, handle));
-        editor.RefreshListRequested += () => Safe("sceneEditor.refreshList", RefreshSceneEditor);
-        editor.RenameRequested += () =>
-            Safe("sceneEditor.rename", () => RenameSavedGroup(_sceneEditorId, editor));
-        editor.DeleteRequested += () =>
-            Safe("sceneEditor.delete", () => DissolveScene(_sceneEditorId, keepSnapshot: false));
-        editor.BadgeChangeRequested += badge =>
-            Safe("sceneEditor.badge", () => SetSceneBadge(_sceneEditorId, badge));
-        editor.PaletteColorRequested += (index, color) =>
-            Safe("sceneEditor.paletteColor", () => ChangePaletteColor(index, color));
-        editor.PaletteResetRequested += () => Safe("sceneEditor.paletteReset", ResetBadgePalette);
+        editor.SetTaskbarCombined(TaskbarOverlay.IsCombined);
+        editor.CommandRequested += command => Safe("sceneEditor.command", () => ExecuteCommand(command));
         editor.Closed += (_, _) =>
         {
             _single.SuspendTemporarily(500, "关闭场景详情");
@@ -544,13 +451,7 @@ public sealed partial class AppShell
         CloseSceneEditor();
 
         var window = new ExclusionWindow();
-        window.EnabledRequested += (index, enabled) =>
-            Safe("exclusions.enable", () => SetExclusionEnabled(index, enabled));
-        window.DeleteRequested += index =>
-            Safe("exclusions.delete", () => DeleteExclusion(index));
-        window.AddRequested += (path, name) =>
-            Safe("exclusions.add", () => AddExclusion(path, name));
-        window.RefreshRequested += () => Safe("exclusions.refresh", RefreshExclusionManager);
+        window.CommandRequested += command => Safe("exclusions.command", () => ExecuteCommand(command));
         window.Closed += (_, _) =>
         {
             _single.SuspendTemporarily(500, "关闭排除管理");

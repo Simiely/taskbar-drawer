@@ -254,6 +254,7 @@ public sealed class SingleWindowMode : IDisposable
         int collapsedCount = 0;
         int hostedCount = 0;
         string monitorDevice = null;
+        uint foregroundPid = 0;
         _applying = true;
         try
         {
@@ -351,6 +352,8 @@ public sealed class SingleWindowMode : IDisposable
             // 辅助窗口的宿主进程（飞书媒体中心的父进程 / 微信小程序宿主的父进程等）：
             // 它们的窗口不能被当成「别的窗口」最小化，否则打开图片 / 视频时主窗口会消失。
             var hostPids = ProcessSceneLink.AncestorPids(foreground);
+            NativeMethods.GetWindowThreadProcessId(foreground, out foregroundPid);
+            string foregroundExe = ProcessSceneLink.ExeNameOf(foregroundPid);
             foreach (var candidate in WindowEnumerator.Enumerate(includeMinimized: false))
             {
                 if (candidate.Handle == foreground) continue;
@@ -372,6 +375,18 @@ public sealed class SingleWindowMode : IDisposable
                     // 场景是整体：收起时连被拖到别的屏幕的成员一起收（归属屏不变）。
                     if (collapsed.Add(memberGroup) && CollapseGroup != null)
                         collapsedCount += CollapseGroup(memberGroup);
+                    continue;
+                }
+
+                // 同一应用簇（飞书主窗口 / 内容窗口、微信主进程 / 小程序宿主）不是「别的窗口」：
+                // 多进程同 exe 的窗口互相切换时不能把对方最小化，否则看起来像窗口被关闭。
+                if (ProcessSceneLink.SameApplication(foregroundPid,
+                        foregroundExe,
+                        candidate.ProcessId,
+                        ProcessSceneLink.ExeNameOf(candidate.ProcessId),
+                        ProcessSceneLink.ParentOfForRules))
+                {
+                    hostedCount++;
                     continue;
                 }
 
@@ -412,8 +427,6 @@ public sealed class SingleWindowMode : IDisposable
 
         if (minimized + collapsedCount + hostedCount > 0)
         {
-            uint foregroundPid = 0;
-            NativeMethods.GetWindowThreadProcessId(foreground, out foregroundPid);
             Diagnostics.Info("single",
                 $"应用 前台=0x{foreground.ToInt64():X}({NativeMethods.ClassName(foreground)} pid={foregroundPid}) " +
                 $"owner=0x{NativeMethods.Owner(foreground).ToInt64():X} screen={monitorDevice ?? "(未知)"} " +

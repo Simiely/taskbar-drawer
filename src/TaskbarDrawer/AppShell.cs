@@ -74,7 +74,7 @@ public sealed partial class AppShell : IDisposable
     {
         var attribute = (System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
             typeof(AppShell).Assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute));
-        return string.IsNullOrWhiteSpace(attribute?.InformationalVersion) ? "1.1.4" : attribute.InformationalVersion;
+        return string.IsNullOrWhiteSpace(attribute?.InformationalVersion) ? "1.23.6" : attribute.InformationalVersion;
     }
 
     /// <summary>提示文案里只带短版本号（构建时间太长，放托盘菜单里）。</summary>
@@ -123,7 +123,7 @@ public sealed partial class AppShell : IDisposable
         _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
         Safe("panel.networkInterfaces", RefreshNetworkInterfaces);
         RefreshExclusionManager();
-        _panel.SetSceneIconSizes(_settings.SceneAppIconSize, _settings.SceneBadgeSize);
+        _panel.SetBadgeScale(_settings.SceneBadgeSize);
 
         _tray.SetStatus($"{_stashHotkey.Gesture} 新建场景 / 展开");
 
@@ -507,6 +507,8 @@ public sealed partial class AppShell : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        // 正常退出留一行：下次“进程没了”时能区分主动退出、崩溃和外部强杀。
+        Diagnostics.Info("app", "正常退出");
 
         // 场景详情 / 排除管理 / 说明是独立窗口：不先关掉，后面的关闭流程会卡在它们的消息循环里。
         try { _exclusionWindow?.Close(); } catch { /* 退出路径不再抛 */ }
@@ -552,6 +554,7 @@ public sealed partial class AppShell : IDisposable
         try { _drop?.Dispose(); } catch { }
         try { _chips?.Dispose(); } catch { }
         try { _metrics?.Dispose(); } catch { }
+        try { (_metricsReader as IDisposable)?.Dispose(); } catch { }
         try
         {
             if (_panel != null)

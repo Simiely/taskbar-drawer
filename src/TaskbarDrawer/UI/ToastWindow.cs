@@ -24,11 +24,9 @@ public sealed class ToastWindow : Window
     private ToastWindow()
     {
         WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        Background = Theme.PanelBackground;
         ShowInTaskbar = false;
         ShowActivated = false;
-        Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -52,13 +50,6 @@ public sealed class ToastWindow : Window
             CornerRadius = new CornerRadius(14),
             Padding = new Thickness(18, 9, 18, 10),
             Child = _text,
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 26,
-                ShadowDepth = 6,
-                Opacity = 0.45,
-                Color = Colors.Black
-            }
         };
         Content = _pill;
 

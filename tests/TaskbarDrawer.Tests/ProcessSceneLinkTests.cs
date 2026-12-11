@@ -170,4 +170,33 @@ public class ProcessSceneLinkTests
 
         Assert.True(ancestors.SetEquals(new uint[] { 1u, 2u }));
     }
+
+    [Fact]
+    public void 飞书同exe的主窗口和内容窗口视为同一应用()
+    {
+        // 现场：主窗口 pid=14768，内容窗口 pid=20972，二者都是 Feishu.exe；
+        // 切回主窗口时不能把内容窗口最小化。
+        Assert.True(ProcessSceneLink.SameApplication(
+            14768, "Feishu.exe", 20972, "Feishu.exe", _ => 0));
+    }
+
+    [Fact]
+    public void 不同exe的父子进程视为同一应用()
+    {
+        Assert.True(ProcessSceneLink.SameApplication(
+            200, "WeChatAppEx.exe", 100, "Weixin.exe",
+            Tree((200, 100), (100, 0))));
+        Assert.True(ProcessSceneLink.SameApplication(
+            100, "Weixin.exe", 200, "WeChatAppEx.exe",
+            Tree((200, 100), (100, 0))));
+    }
+
+    [Fact]
+    public void 通用宿主和shell不按同exe合并()
+    {
+        Assert.False(ProcessSceneLink.SameApplication(
+            1, "python.exe", 2, "python.exe", _ => 0));
+        Assert.False(ProcessSceneLink.SameApplication(
+            1, "explorer.exe", 2, "explorer.exe", _ => 0));
+    }
 }

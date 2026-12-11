@@ -14,8 +14,8 @@ public static class SceneIconMetrics
 
     /// <summary>场景标识占画布边长的比例（叠在原图标角上）。</summary>
     public const double DefaultBadgeScale = 0.55;
-    public const double MinBadgeScale = 0.25;
-    public const double MaxBadgeScale = 0.65;
+    public const double MinBadgeScale = 0.10;
+    public const double MaxBadgeScale = 1.00;
 
     /// <summary>把程序图标比例夹进合法区间；NaN 退回默认值。</summary>
     public static double ClampAppIconScale(double value)
@@ -28,4 +28,15 @@ public static class SceneIconMetrics
         => double.IsNaN(value)
             ? DefaultBadgeScale
             : Math.Clamp(value, MinBadgeScale, MaxBadgeScale);
+
+    /// <summary>
+    /// 任务栏 overlay 只有 16px，不能直接按 0.10–1.00 画，否则最小档会小到看不见。
+    /// 把滑块区间压缩到画布的 45%–95%，保留可读性，同时让滑块确实有可见变化。
+    /// </summary>
+    public static double OverlayBadgeScale(double value)
+    {
+        double clamped = ClampBadgeScale(value);
+        double t = (clamped - MinBadgeScale) / (MaxBadgeScale - MinBadgeScale);
+        return 0.45 + t * 0.50;
+    }
 }

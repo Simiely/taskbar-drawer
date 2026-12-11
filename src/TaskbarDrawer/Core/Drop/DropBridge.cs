@@ -8,7 +8,7 @@ namespace TaskbarDrawer.Core.Drop;
 
 internal sealed class DropBridge : IDisposable
 {
-    private const int IdleInterval = 200;   // 空闲 5 次/秒，只查一次按键状态
+    private const int IdleInterval = 500;   // 空闲 2 次/秒，只查一次按键状态
     private const int ActiveInterval = 15;  // 按住鼠标时提速，保证拖拽第一时间武装
 
     /// <summary>独立版 TaskbarDrop 的互斥体名：谁先创建谁生效，后来者看到 created=false 就退出。</summary>
@@ -19,7 +19,7 @@ internal sealed class DropBridge : IDisposable
     private readonly Launcher launcher;
     private readonly List<DropOverlayForm> overlays = new();
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMilliseconds(IdleInterval) };
-    private readonly DispatcherTimer maintain = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly DispatcherTimer maintain = new() { Interval = TimeSpan.FromSeconds(10) };
 
     private Mutex? instanceMutex;
     private string signature = "";

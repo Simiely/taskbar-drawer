@@ -7,20 +7,18 @@ using System.Windows.Media;
 namespace TaskbarDrawer.UI;
 
 /// <summary>
-/// 轻量重命名输入框：深色、置顶、回车确定 / Esc 取消。
+/// 轻量重命名输入框：普通 WPF 对话框，回车确定 / Esc 取消。
 /// 主面板与胶囊右键菜单共用，避免为了改一个名字再开一套设置页。
 /// </summary>
-public sealed class TextPromptWindow : Window
+public sealed class TextPromptWindow : ToolWindowBase
 {
     private readonly TextBox _input;
 
     private TextPromptWindow(string title, string hint, string initial)
     {
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        Background = Theme.PanelBackground;
         ShowInTaskbar = false;
-        Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Height;
         Width = 340;
@@ -63,22 +61,8 @@ public sealed class TextPromptWindow : Window
         }, accent: true), "prompt.ok"));
         stack.Children.Add(buttons);
 
-        var root = new Border
-        {
-            Background = Theme.PanelBackground,
-            BorderBrush = Theme.PanelBorder,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
-            Child = stack
-        };
-        root.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ButtonState != MouseButtonState.Pressed) return;
-            // 点在输入框上时交给 TextBox 自己处理（定位光标 / 选择文字），不要开始拖窗口。
-            if (e.OriginalSource is DependencyObject source && IsInsideInput(source)) return;
-            try { DragMove(); } catch (InvalidOperationException) { /* 已松手 */ }
-        };
-        Content = root;
+        // 原生窗口已经提供边框，内容区不再重复圆角外框。
+        Content = new Border { Background = Theme.PanelBackground, Child = stack };
 
         PreviewKeyDown += (_, e) =>
         {
@@ -112,10 +96,4 @@ public sealed class TextPromptWindow : Window
         return window.ShowDialog() == true ? window._input.Text.Trim() : null;
     }
 
-    private static bool IsInsideInput(DependencyObject source)
-    {
-        for (var node = source; node != null; node = VisualTreeHelper.GetParent(node))
-            if (node is TextBoxBase) return true;
-        return false;
-    }
 }

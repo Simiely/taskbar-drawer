@@ -11,11 +11,49 @@ namespace TaskbarDrawer.Interop;
 /// 内存用 GlobalMemoryStatusEx；
 /// 网速用 .NET NetworkInterface 的 64 位累计字节（IPv4 + IPv6 求和），
 /// 默认路由网卡用 GetBestInterface 识别（8.8.8.8 只作探针地址）。
+///
+/// 网卡元数据缓存 30 秒；每秒只读目标网卡的累计字节，避免每秒枚举所有网卡。
+/// 网络地址 / 可用性变化时立即失效缓存。
 /// </summary>
-public sealed class Win32SystemMetricsReader : ISystemMetricsReader
+public sealed class Win32SystemMetricsReader : ISystemMetricsReader, IDisposable
 {
     // 8.8.8.8 的网络字节序恰好是 0x08080808，只用来让系统回答「走哪块网卡」。
     private const uint RouteProbeAddress = 0x08080808;
+    private static readonly TimeSpan CatalogTtl = TimeSpan.FromSeconds(30);
+
+    private readonly object _catalogGate = new();
+    private IReadOnlyList<NetworkInterfaceSample> _cachedSamples;
+    private Dictionary<string, NetworkInterface> _cachedInterfaces;
+    private DateTime _cacheAt;
+    private bool _subscribed;
+    private bool _disposed;
+
+    public Win32SystemMetricsReader()
+    {
+        try
+        {
+            NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            _subscribed = true;
+        }
+        catch
+        {
+            // 某些环境不允许订阅网络变化；缓存 30 秒到期后仍会自行刷新。
+        }
+    }
+
+    private void OnNetworkChanged(object sender, EventArgs e) => InvalidateCatalog();
+    private void OnNetworkAvailabilityChanged(object sender, NetworkAvailabilityEventArgs e) => InvalidateCatalog();
+
+    private void InvalidateCatalog()
+    {
+        lock (_catalogGate)
+        {
+            _cachedSamples = null;
+            _cachedInterfaces = null;
+            _cacheAt = default;
+        }
+    }
 
     public (ulong Idle, ulong Kernel, ulong User) ReadCpuTimes()
     {
@@ -32,39 +70,86 @@ public sealed class Win32SystemMetricsReader : ISystemMetricsReader
         return (status.ullTotalPhys, status.ullAvailPhys);
     }
 
-    public IReadOnlyList<NetworkInterfaceSample> ReadNetworkInterfaces()
+    /// <summary>完整枚举（含实时字节），供面板网卡菜单与无默认路由回退使用。</summary>
+    public IReadOnlyList<NetworkInterfaceSample> ReadNetworkInterfaces() => RefreshCatalog(refreshBytes: true);
+
+    /// <summary>缓存的网卡元数据；累计字节可能不是最新的，仅用于选卡。</summary>
+    public IReadOnlyList<NetworkInterfaceSample> ReadNetworkInterfaceCatalog() => RefreshCatalog(refreshBytes: false);
+
+    private IReadOnlyList<NetworkInterfaceSample> RefreshCatalog(bool refreshBytes)
     {
-        var samples = new List<NetworkInterfaceSample>();
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        lock (_catalogGate)
         {
-            // 回环 / 隧道不是真实出口，算进去会把同一份流量重复统计。
-            if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
-                continue;
+            if (!refreshBytes && _cachedSamples != null && DateTime.UtcNow - _cacheAt < CatalogTtl)
+                return _cachedSamples;
 
-            bool isUp = nic.OperationalStatus == OperationalStatus.Up;
-            int ipv4Index = ReadIpv4Index(nic);
+            var samples = new List<NetworkInterfaceSample>();
+            var interfaces = new Dictionary<string, NetworkInterface>(StringComparer.OrdinalIgnoreCase);
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                // 回环 / 隧道不是真实出口，算进去会把同一份流量重复统计。
+                if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                    continue;
 
-            // 过滤驱动的影子接口（如「以太网-WFP Native MAC Layer…」）通常是 Down 且没有 IPv4 索引，
-            // 不排除会把同一个适配器列出五六次。
-            if (!isUp && ipv4Index == 0) continue;
+                bool isUp = nic.OperationalStatus == OperationalStatus.Up;
+                int ipv4Index = ReadIpv4Index(nic);
 
-            var (received, sent) = ReadBytes(nic);
-            samples.Add(new NetworkInterfaceSample(
-                nic.Id,
-                nic.Name,
-                nic.Description,
-                isUp,
-                ipv4Index,
-                nic.Speed,
-                received,
-                sent));
+                // 过滤驱动的影子接口（如「以太网-WFP Native MAC Layer…」）通常是 Down 且没有 IPv4 索引，
+                // 不排除会把同一个适配器列出五六次。
+                if (!isUp && ipv4Index == 0) continue;
+
+                ulong received = 0;
+                ulong sent = 0;
+                if (refreshBytes)
+                    (received, sent) = ReadBytes(nic);
+                else if (_cachedSamples != null)
+                {
+                    foreach (var old in _cachedSamples)
+                    {
+                        if (string.Equals(old.Id, nic.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            received = old.Received;
+                            sent = old.Sent;
+                            break;
+                        }
+                    }
+                }
+
+                samples.Add(new NetworkInterfaceSample(
+                    nic.Id,
+                    nic.Name,
+                    nic.Description,
+                    isUp,
+                    ipv4Index,
+                    nic.Speed,
+                    received,
+                    sent));
+                interfaces[nic.Id] = nic;
+            }
+
+            // 面板按「在线优先、名称排序」展示，循环切换时顺序稳定。
+            var ordered = samples
+                .OrderByDescending(sample => sample.IsUp)
+                .ThenBy(sample => sample.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToArray();
+            _cachedSamples = ordered;
+            _cachedInterfaces = interfaces;
+            _cacheAt = DateTime.UtcNow;
+            return ordered;
         }
+    }
 
-        // 面板按「在线优先、名称排序」展示，循环切换时顺序稳定。
-        return samples
-            .OrderByDescending(sample => sample.IsUp)
-            .ThenBy(sample => sample.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToArray();
+    /// <summary>只读指定网卡的当前累计字节，不重枚举全部网卡。</summary>
+    public (ulong Received, ulong Sent) ReadNetworkBytes(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return (0, 0);
+        _ = ReadNetworkInterfaceCatalog();
+        NetworkInterface nic;
+        lock (_catalogGate)
+        {
+            if (_cachedInterfaces == null || !_cachedInterfaces.TryGetValue(id, out nic)) return (0, 0);
+        }
+        return ReadBytes(nic);
     }
 
     public int ReadDefaultRouteInterfaceIndex()
@@ -115,6 +200,19 @@ public sealed class Win32SystemMetricsReader : ISystemMetricsReader
 
     private static ulong ToUInt64(FILETIME time)
         => ((ulong)time.High << 32) | time.Low;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_subscribed)
+        {
+            NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            _subscribed = false;
+        }
+        InvalidateCatalog();
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FILETIME

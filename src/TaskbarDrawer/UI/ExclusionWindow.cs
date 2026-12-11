@@ -7,6 +7,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using TaskbarDrawer.Core;
+using TaskbarDrawer.Core.Commands;
 using TaskbarDrawer.Interop;
 
 namespace TaskbarDrawer.UI;
@@ -16,7 +17,7 @@ namespace TaskbarDrawer.UI;
 /// 列出不参与单窗口模式的应用——内置资源管理器默认勾选、可关不可删，其余项由用户添加 / 删除。
 /// 只读数据 + 抛事件，真正写配置和生效留在 AppShell；窗口开着时改一项立刻生效。
 /// </summary>
-public sealed class ExclusionWindow : Window
+public sealed class ExclusionWindow : ToolWindowBase
 {
     private readonly StackPanel _ruleList = new();
     private readonly StackPanel _pickerList = new();
@@ -32,17 +33,16 @@ public sealed class ExclusionWindow : Window
     private bool _pickerOpen;
 
     /// <summary>展开候选前的高度：收起时还回去，避免窗口越撑越高。</summary>
-    private double _collapsedHeight = 560;
+    private double _collapsedHeight = 460;
 
-    private const double BaseHeight = 560;
+    private const double BaseHeight = 460;
 
     public ExclusionWindow()
     {
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        Title = "排除管理";
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        Background = Theme.PanelBackground;
         ShowInTaskbar = false;
-        Topmost = true;
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.Manual;
         Width = 420;
@@ -72,16 +72,7 @@ public sealed class ExclusionWindow : Window
     }
 
     /// <summary>勾选 / 取消第 index 项（内置项也在其中）。</summary>
-    public event Action<int, bool> EnabledRequested;
-
-    /// <summary>删除第 index 项（内置项不可删除，界面不提供入口）。</summary>
-    public event Action<int> DeleteRequested;
-
-    /// <summary>把一个应用加进排除列表：exe 全路径（可能为空）+ 进程文件名。</summary>
-    public event Action<string, string> AddRequested;
-
-    /// <summary>重新枚举「已打开的窗口」候选。</summary>
-    public event Action RefreshRequested;
+    public event Action<ShellCommand> CommandRequested;
 
     /// <summary>由 AppShell 推送最新数据；重建后保留滚动位置。</summary>
     public void Reload(
@@ -137,9 +128,7 @@ public sealed class ExclusionWindow : Window
 
     private FrameworkElement BuildRoot()
     {
-        var stack = new StackPanel { Margin = new Thickness(18, 4, 18, 16) };
-        stack.Children.Add(Ui.DragHandle(this));
-        stack.Children.Add(BuildHeader());
+        var stack = new StackPanel { Margin = new Thickness(18, 12, 18, 16) };
         stack.Children.Add(BuildIntro());
         stack.Children.Add(BuildRuleSection());
         stack.Children.Add(Ui.Divider());
@@ -160,59 +149,8 @@ public sealed class ExclusionWindow : Window
         host.Children.Add(_scroll);
         host.Children.Add(Ui.ResizeGrip(this, "拖动调整窗口大小"));
 
-        var root = new Border
-        {
-            Background = Theme.PanelBackground,
-            BorderBrush = Theme.PanelBorder,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(16),
-            Effect = new DropShadowEffect
-            {
-                BlurRadius = 30,
-                ShadowDepth = 8,
-                Opacity = 0.55,
-                Color = Colors.Black
-            },
-            Child = host
-        };
-        Ui.EnableDrag(root, this);
-        return root;
-    }
-
-    private FrameworkElement BuildHeader()
-    {
-        var grid = new Grid { Background = Brushes.Transparent, MinHeight = 32 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var texts = new StackPanel();
-        texts.Children.Add(Ui.Text("排除管理", 15, FontWeights.SemiBold, Theme.TextPrimary));
-        var caption = Ui.Text("不参与单窗口模式的应用", 10.5, FontWeights.Normal, Theme.TextMuted);
-        caption.Margin = new Thickness(0, 3, 0, 0);
-        texts.Children.Add(caption);
-        Grid.SetColumn(texts, 0);
-        grid.Children.Add(texts);
-
-        var close = new Border
-        {
-            Background = Brushes.Transparent,
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(9, 3, 9, 5),
-            Child = Ui.Text("✕", 12, FontWeights.Normal, Theme.TextSecondary),
-            Cursor = Cursors.Hand,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        close.MouseEnter += (_, _) => close.Background = Theme.PanelCardHover;
-        close.MouseLeave += (_, _) => close.Background = Brushes.Transparent;
-        close.MouseLeftButtonDown += (_, e) => e.Handled = true;
-        close.MouseLeftButtonUp += (_, e) =>
-        {
-            e.Handled = true;
-            Close();
-        };
-        Grid.SetColumn(close, 1);
-        grid.Children.Add(close);
-        return grid;
+        // 原生窗口已经提供边框和标题栏，内容区不再重复圆角外框。
+        return new Border { Background = Theme.PanelBackground, Child = host };
     }
 
     private static FrameworkElement BuildIntro()
@@ -258,7 +196,7 @@ public sealed class ExclusionWindow : Window
         Grid.SetColumn(add, 0);
         head.Children.Add(add);
 
-        var refresh = Ui.Id(Ui.ActionButton("刷新", () => RefreshRequested?.Invoke()), "exclusions.refresh");
+        var refresh = Ui.Id(Ui.ActionButton("刷新", () => CommandRequested?.Invoke(new RefreshExclusionsCommand())), "exclusions.refresh");
         refresh.ToolTip = "重新扫描当前打开的窗口";
         Grid.SetColumn(refresh, 1);
         head.Children.Add(refresh);
@@ -303,7 +241,7 @@ public sealed class ExclusionWindow : Window
         }
 
         _collapsedHeight = Height;
-        RefreshRequested?.Invoke();
+        CommandRequested?.Invoke(new RefreshExclusionsCommand());
 
         // 候选行刚加进视觉树，这一刻 ExtentHeight 还是展开前的值。
         // 等这一轮布局跑完再量高度、再滚到列表开头，否则窗口不会长高，
@@ -399,7 +337,7 @@ public sealed class ExclusionWindow : Window
 
         if (!rule.BuiltIn)
         {
-            var delete = Ui.DangerButton("删除", () => DeleteRequested?.Invoke(index));
+            var delete = Ui.DangerButton("删除", () => CommandRequested?.Invoke(new DeleteExclusionCommand(index)));
             delete.Margin = new Thickness(8, 0, 8, 0);
             delete.ToolTip = "从排除列表里删掉这个应用";
             Grid.SetColumn(delete, 2);
@@ -415,7 +353,7 @@ public sealed class ExclusionWindow : Window
         {
             bool next = !rule.Enabled;
             toggle.Set(next);
-            EnabledRequested?.Invoke(index, next);
+            CommandRequested?.Invoke(new SetExclusionEnabledCommand(index, next));
         }, "点这一行开启 / 关闭排除", new Thickness(11, 8, 10, 8), rule.DisplayName);
         card.Margin = new Thickness(0, 5, 0, 0);
         return Ui.Id(card, $"exclusions.rule.{index}");
@@ -446,7 +384,7 @@ public sealed class ExclusionWindow : Window
 
         var add = Ui.ActionButton(
             candidate.Excluded ? "已排除" : "添加",
-            () => AddRequested?.Invoke(candidate.Path, candidate.ProcessName),
+            () => CommandRequested?.Invoke(new AddExclusionCommand(candidate.Path, candidate.ProcessName)),
             accent: !candidate.Excluded,
             enabled: !candidate.Excluded);
         add.Margin = new Thickness(8, 0, 0, 0);

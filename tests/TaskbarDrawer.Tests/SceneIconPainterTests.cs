@@ -18,6 +18,15 @@ public class SceneIconPainterTests
 {
     private const int Size = 32;
 
+    [Theory]
+    [InlineData(0.10, 0.45)]
+    [InlineData(0.55, 0.70)]
+    [InlineData(1.00, 0.95)]
+    public void Overlay标识比例随滑块变化且保留可读下限(double input, double expected)
+    {
+        Assert.Equal(expected, SceneIconMetrics.OverlayBadgeScale(input), 4);
+    }
+
     [Fact]
     public void 标识默认叠在右上角_程序图标在右下角()
     {
