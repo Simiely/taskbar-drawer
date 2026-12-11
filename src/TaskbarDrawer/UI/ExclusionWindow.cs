@@ -21,9 +21,14 @@ public sealed class ExclusionWindow : ToolWindowBase
 {
     private readonly StackPanel _ruleList = new();
     private readonly StackPanel _pickerList = new();
+    /// <summary>
+    /// 只装「提示 + 候选列表」的可折叠区。
+    /// 展开 / 收起按钮不放在这里——放在里面的话，一点「收起窗口列表」就把按钮自己也隐藏了，
+    /// 收起之后窗口里再无入口可以展开（只能关掉重开），实测点一次就锁死。
+    /// </summary>
     private readonly StackPanel _pickerSection = new()
     {
-        Margin = new Thickness(0, 12, 0, 0),
+        Margin = new Thickness(0, 8, 0, 0),
         Visibility = Visibility.Collapsed
     };
     private readonly TextBlock _summary;
@@ -135,6 +140,7 @@ public sealed class ExclusionWindow : ToolWindowBase
         stack.Children.Add(BuildIntro());
         stack.Children.Add(BuildRuleSection());
         stack.Children.Add(Ui.Divider());
+        stack.Children.Add(BuildPickerHead());
         stack.Children.Add(BuildPickerSection());
         stack.Children.Add(Ui.Divider());
         stack.Children.Add(BuildFooter());
@@ -186,9 +192,10 @@ public sealed class ExclusionWindow : ToolWindowBase
         return panel;
     }
 
-    private FrameworkElement BuildPickerSection()
+    /// <summary>「添加已打开的窗口」+「刷新」：常驻按钮行，不随候选列表折叠。</summary>
+    private FrameworkElement BuildPickerHead()
     {
-        var head = new Grid();
+        var head = new Grid { Margin = new Thickness(0, 16, 0, 0) };
         head.ColumnDefinitions.Add(new ColumnDefinition());
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -203,8 +210,11 @@ public sealed class ExclusionWindow : ToolWindowBase
         refresh.ToolTip = "重新扫描当前打开的窗口";
         Grid.SetColumn(refresh, 1);
         head.Children.Add(refresh);
-        _pickerSection.Children.Add(head);
+        return head;
+    }
 
+    private FrameworkElement BuildPickerSection()
+    {
         var hint = Ui.Text("按应用生效：同一个程序关掉重开窗口后仍然排除。",
             10.5, FontWeights.Normal, Theme.TextMuted, wrap: true);
         hint.Margin = new Thickness(2, 8, 0, 0);
