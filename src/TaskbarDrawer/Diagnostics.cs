@@ -51,12 +51,14 @@ public static class Diagnostics
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             RunRescue();
+            Crash("unhandled", e.ExceptionObject as Exception);
             Write("unhandled", e.ExceptionObject as Exception);
             Flush();
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             e.SetObserved();
+            Crash("unobserved", e.Exception);
             Write("unobserved", e.Exception);
         };
 
@@ -69,10 +71,36 @@ public static class Diagnostics
     public static void RegisterRescue(Action rescue) => _rescue = rescue;
 
     public static void HandleDispatcherException(Exception exception)
+        => HandleCrashException("dispatcher", exception);
+
+    /// <summary>任何全局异常兜底都走这里：先同步落盘，再进异步队列。</summary>
+    public static void HandleCrashException(string scope, Exception exception)
     {
         RunRescue();
-        Write("dispatcher", exception);
+        Crash(scope, exception);
+        Write(scope, exception);
         Flush();
+    }
+
+    /// <summary>
+    /// 崩溃路径专用：绕过异步队列，立即同步写独立 crash 日志。
+    /// 异步队列在进程被 Environment.Exit / 破坏性异常终止时会丢掉未落盘的行，
+    /// 这条同步写是崩溃现场的最后防线。
+    /// </summary>
+    public static void Crash(string scope, Exception exception)
+    {
+        try
+        {
+            string folder = Folder;
+            string path = Path.Combine(folder, $"crash-{DateTime.Now:yyyyMMdd}.log");
+            var sb = new StringBuilder();
+            sb.Append($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{scope}] pid={Environment.ProcessId} v={Version()}{Environment.NewLine}");
+            sb.Append(exception?.ToString() ?? "(no exception object)");
+            sb.AppendLine();
+            sb.AppendLine("----");
+            lock (WriteLock) { File.AppendAllText(path, sb.ToString(), Encoding.UTF8); }
+        }
+        catch { /* 崩溃路径绝不再抛异常 */ }
     }
 
     private static void RunRescue()
@@ -85,6 +113,21 @@ public static class Diagnostics
     {
         if (string.IsNullOrEmpty(message)) return;
         Append($"[{scope}] {message}");
+    }
+
+    /// <summary>
+    /// 临时诊断埋点：同步直写 trace-yyyyMMdd.log，绕过异步队列，
+    /// 保证进程被硬终止时也能看到最后执行到哪一步。定位完成后移除。
+    /// </summary>
+    public static void Trace(string scope, string message)
+    {
+        try
+        {
+            string path = Path.Combine(Folder, $"trace-{DateTime.Now:yyyyMMdd}.log");
+            string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [T{Environment.CurrentManagedThreadId:D3}] [{scope}] {message}{Environment.NewLine}";
+            lock (WriteLock) { File.AppendAllText(path, line, Encoding.UTF8); }
+        }
+        catch { /* 诊断日志绝不影响主流程 */ }
     }
 
     /// <summary>记录一次「已就地隔离」的局部异常：调用方会继续运行，这里只负责留证据。</summary>

@@ -825,33 +825,47 @@ public sealed partial class AppShell
     /// </summary>
     private async Task CheckForUpdateAsync()
     {
-        if (_disposed || _updateBusy || _updater == null) return;
+        Diagnostics.Trace("update", "ENTER CheckForUpdateAsync");
+        if (_disposed || _updateBusy || _updater == null)
+        {
+            Diagnostics.Trace("update", $"EARLY-RETURN disposed={_disposed} busy={_updateBusy} updaterNull={_updater == null}");
+            return;
+        }
         _updateBusy = true;
-        var progress = new Progress<string>(text => SetUpdateStatus(text));
+        var progress = new Progress<string>(text =>
+        {
+            Diagnostics.Trace("update", $"PROGRESS {text}");
+            SetUpdateStatus(text);
+        });
         try
         {
+            Diagnostics.Trace("update", "call SetUpdateStatus(检查更新…)");
             SetUpdateStatus("检查更新…");
+            Diagnostics.Trace("update", "call AdvanceAsync");
             string result = await _updater.AdvanceAsync(progress);
+            Diagnostics.Trace("update", $"AdvanceAsync returned: {result}");
             SetUpdateStatus(result);
-        }
-        catch (OperationCanceledException)
-        {
-            SetUpdateStatus("更新已取消");
+            Diagnostics.Trace("update", "done");
         }
         catch (Exception ex)
         {
-            Diagnostics.Write("update", ex);
-            SetUpdateStatus("更新失败，请稍后重试");
+            // 同步落盘：异步日志队列在进程被硬终止时会丢，这条不会。
+            Diagnostics.Crash("update", ex);
+            Diagnostics.Trace("update", $"EXCEPTION {ex.GetType().Name}: {ex.Message}");
+            throw;
         }
         finally
         {
             _updateBusy = false;
+            Diagnostics.Trace("update", "LEAVE CheckForUpdateAsync");
         }
     }
 
     private void SetUpdateStatus(string text)
     {
+        Diagnostics.Trace("update.ui", $"SetUpdateStatus({text}) panelNull={_panel == null} trayNull={_tray == null}");
         _panel?.SetUpdateStatus(text);
         _tray?.SetUpdateStatus(text);
+        Diagnostics.Trace("update.ui", "SetUpdateStatus done");
     }
 }

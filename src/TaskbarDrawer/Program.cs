@@ -44,6 +44,14 @@ public static class Program
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var shell = new AppShell();
             Diagnostics.RegisterRescue(shell.EmergencyRelease);
+
+            // 托盘菜单是 WinForms ContextMenuStrip：其 Click 回调异常走 ThreadException，
+            // 不走 WPF 的 DispatcherUnhandledException。这里补上兜底，否则这类异常静默终止进程。
+            System.Windows.Forms.Application.SetUnhandledExceptionMode(
+                System.Windows.Forms.UnhandledExceptionMode.CatchException);
+            System.Windows.Forms.Application.ThreadException += (_, e) =>
+                Diagnostics.HandleCrashException("thread", e.Exception);
+
             app.DispatcherUnhandledException += (_, e) =>
             {
                 Diagnostics.HandleDispatcherException(e.Exception);
