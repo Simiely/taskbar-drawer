@@ -26,6 +26,8 @@ public sealed record OpenSceneEditorCommand(string SavedId) : ShellCommand;
 
 public sealed record OpenExclusionsCommand : ShellCommand;
 
+public sealed record CheckUpdateCommand : ShellCommand;
+
 public sealed record SetSingleWindowCommand(bool Value) : ShellCommand;
 
 public sealed record SetAutoStartCommand(bool Value) : ShellCommand;

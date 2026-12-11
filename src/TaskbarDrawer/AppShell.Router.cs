@@ -45,6 +45,9 @@ public sealed partial class AppShell
             case OpenExclusionsCommand:
                 OpenExclusionManager();
                 break;
+            case CheckUpdateCommand:
+                _ = CheckForUpdateAsync();
+                break;
             case SetSingleWindowCommand c:
                 SetSingleWindowMode(c.Value);
                 break;

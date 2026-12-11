@@ -1,5 +1,14 @@
 # CHANGELOG.md · 版本历史
 
+## 1.25.0 — 2026-12-11
+
+- 新增在线更新（全新实现）：托盘「检查更新」与主面板「在线更新」入口，读取 `Simiely/app-releases` 的 `taskbar-drawer-latest/latest.json`
+- 流程：拉取清单 → 版本比较 → 下载 zip → 校验 size / sha256 → 解压 staging → 独立 PowerShell 脚本等旧进程退出后备份/覆盖/重启 → 失败回滚
+- 下载保留系统代理、超时 5 分钟，直链失败自动切换 3 个国内镜像
+- 代码结构：`Core/Updater/` 拆分为清单模型、下载器、应用脚本、协调器四层；更新命令走统一的 `ShellCommand` 路由
+- 发布端 `tools/update-manifest.py` 生成 schema 2 清单，由 app-releases 的 `td-v*` CI 调用
+- 新增更新相关单测 7 项
+
 ## 1.23.6 — 2026-12-11
 
 - **修复 1.23.0 走查回归**：主面板事件收口时误删 `IsVisibleChanged` 订阅；原生关闭 / Esc 隐藏主面板后，场景详情和排除管理不再跟随关闭，形成孤立侧窗。恢复订阅：面板隐藏时暂停单窗口模式并关闭两扇侧窗

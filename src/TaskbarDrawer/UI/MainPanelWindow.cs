@@ -40,6 +40,7 @@ public sealed class MainPanelWindow : ToolWindowBase
     private readonly ToggleRow _monitorMemRow;
     private readonly NavRow _monitorIntervalRow;
     private readonly NavRow _networkInterfaceRow;
+    private readonly NavRow _updateRow;
     private readonly Popup _networkInterfacePopup;
     private readonly StackPanel _networkInterfaceMenu;
     private readonly DispatcherTimer _networkInterfaceRefreshTimer;
@@ -103,6 +104,9 @@ public sealed class MainPanelWindow : ToolWindowBase
         _networkInterfaceRow = new NavRow("网卡", ShowNetworkInterfaceMenu, "panel.networkInterface");
         _networkInterfaceRow.SetSummary("自动");
         _networkInterfaceRow.Root.ToolTip = "选择网速统计哪块网卡：弹出菜单里能看到每块网卡的实时上下行，方便判断";
+        _updateRow = new NavRow("在线更新", () => CommandRequested?.Invoke(new CheckUpdateCommand()), "panel.update");
+        _updateRow.SetSummary("检查更新");
+        _updateRow.Root.ToolTip = "从 app-releases 检查新版本；有更新时再次点击应用";
 
         _networkInterfaceMenu = new StackPanel();
         _networkInterfacePopup = new Popup
@@ -262,6 +266,10 @@ public sealed class MainPanelWindow : ToolWindowBase
     }
 
     public void SetAutoStart(bool value) => _autoStartRow.Set(value);
+
+    /// <summary>把更新进展显示在「在线更新」行右侧的摘要上。</summary>
+    public void SetUpdateStatus(string text)
+        => _updateRow.SetSummary(string.IsNullOrWhiteSpace(text) ? "检查更新" : text);
 
     /// <summary>把配置里的标识比例套到滑块上（0.5 → 50%）。</summary>
     public void SetBadgeScale(double badgeScale)
@@ -580,12 +588,13 @@ public sealed class MainPanelWindow : ToolWindowBase
         title.Margin = new Thickness(2, 0, 0, 0);
         panel.Children.Add(title);
 
-        // 2×2 排布：开机自启 / 拖放打开 一行，单窗口模式 / 排除管理 一行。
+        // 2×3 排布：开机自启 / 拖放打开，单窗口模式 / 排除管理，在线更新独占一行右侧留空。
         var toggles = BuildTwoColumnGrid();
         AddGridRow(toggles, _autoStartRow.Root, 0, 0);
         AddGridRow(toggles, _taskbarDropRow.Root, 0, 1);
         AddGridRow(toggles, _singleRow.Root, 1, 0);
         AddGridRow(toggles, _exclusionRow.Root, 1, 1);
+        AddGridRow(toggles, _updateRow.Root, 2, 0);
         panel.Children.Add(toggles);
         return panel;
     }

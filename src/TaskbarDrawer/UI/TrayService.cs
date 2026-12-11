@@ -28,6 +28,7 @@ public sealed class TrayService : IDisposable
     private readonly Forms.ToolStripMenuItem _singleWindow;
     private readonly Forms.ToolStripMenuItem _autoStart;
     private readonly Forms.ToolStripMenuItem _restartElevated;
+    private readonly Forms.ToolStripMenuItem _update;
     private readonly Forms.ToolStripMenuItem _version;
     private readonly Icon _normalIcon;
     private readonly Icon _singleWindowIcon;
@@ -108,6 +109,14 @@ public sealed class TrayService : IDisposable
         _menu.Items.Add(_restartElevated);
 
         _menu.Items.Add(new Forms.ToolStripSeparator());
+
+        // 在线更新：从 app-releases 拉取清单，检查 / 下载 / 应用在同一入口完成。
+        _update = new Forms.ToolStripMenuItem("检查更新")
+        {
+            ToolTipText = "从 app-releases 检查新版本，下载校验后重启替换"
+        };
+        _update.Click += (_, _) => CheckUpdateRequested?.Invoke();
+        _menu.Items.Add(_update);
 
         // 版本信息放在退出上面：右键托盘即可确认当前跑的是哪次构建。
         _version = new Forms.ToolStripMenuItem("版本") { Enabled = false };
@@ -190,6 +199,9 @@ public sealed class TrayService : IDisposable
 
     /// <summary>用户点了「以管理员身份重启」。</summary>
     public event Action RestartElevatedRequested;
+
+    /// <summary>用户点了托盘的「检查更新」。</summary>
+    public event Action CheckUpdateRequested;
 
     /// <summary>已经是管理员时隐藏「以管理员身份重启」：同权限下再提权没有意义。</summary>
     public void SetElevated(bool elevated)
@@ -319,6 +331,14 @@ public sealed class TrayService : IDisposable
         if (_disposed) return;
         string full = "任务栏收纳" + (string.IsNullOrEmpty(text) ? "" : " · " + text);
         _icon.Text = full.Length > 63 ? full[..63] : full;
+    }
+
+    /// <summary>更新进展写进菜单项文字，右键即可看到当前状态。</summary>
+    public void SetUpdateStatus(string text)
+    {
+        if (_disposed) return;
+        _update.Text = string.IsNullOrWhiteSpace(text) ? "检查更新" : "检查更新 · " + text;
+        SetStatus(text);
     }
 
     public void ShowBalloon(string text)

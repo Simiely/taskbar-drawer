@@ -241,6 +241,7 @@ public sealed partial class AppShell
         _tray.AutoStartRequested += value => Safe("tray.autoStart", () => SetAutoStart(value));
         _tray.ExitRequested += Exit;
         _tray.RestartElevatedRequested += () => Safe("tray.elevate", RestartElevated);
+        _tray.CheckUpdateRequested += () => Safe("tray.update", () => _ = CheckForUpdateAsync());
         // 已经是管理员就没有「提权重启」的必要，菜单项只对普通权限实例显示。
         _tray.SetElevated(NativeMethods.IsCurrentProcessElevated);
         _tray.SetVersion(InformationalVersion);

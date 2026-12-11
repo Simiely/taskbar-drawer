@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using TaskbarDrawer.Core;
 using TaskbarDrawer.Core.Drop;
 using TaskbarDrawer.Core.Rules;
+using TaskbarDrawer.Core.Updater;
 using TaskbarDrawer.Interop;
 using TaskbarDrawer.UI;
 
@@ -69,6 +70,10 @@ public sealed partial class AppShell : IDisposable
     /// 托盘菜单和启动提示都显示它，用来确认当前跑的是不是最新构建。
     /// </summary>
     private static readonly string InformationalVersion = ReadInformationalVersion();
+
+    /// <summary>在线更新协调器；用短版本号判断是否有新版。</summary>
+    private UpdateCoordinator _updater;
+    private bool _updateBusy;
 
     private static string ReadInformationalVersion()
     {
@@ -137,6 +142,7 @@ public sealed partial class AppShell : IDisposable
                 "双击托盘图标打开主面板（单击切换单窗口模式）。");
         }
 
+        _updater = new UpdateCoordinator(ShortVersion);
         UpdateSurface();
 
         // 启动期间收到过「打开面板」的唤起：等面板和界面都就绪再补开，别把这次点击吞掉。

@@ -1,6 +1,7 @@
 using System.Windows;
 using TaskbarDrawer.Core;
 using TaskbarDrawer.Core.Rules;
+using TaskbarDrawer.Core.Updater;
 using TaskbarDrawer.Interop;
 using TaskbarDrawer.UI;
 
@@ -816,5 +817,41 @@ public sealed partial class AppShell
     {
         int blocked = _stash.LastBlockedByElevation;
         return blocked > 0 ? $"{message}（{blocked} 个管理员窗口未收）" : message;
+    }
+
+    /// <summary>
+    /// 在线更新：第一次点检查并下载，第二次点应用（替换 exe 并重启）。
+    /// 状态同时回写到面板与托盘，任一入口都能看到进展。
+    /// </summary>
+    private async Task CheckForUpdateAsync()
+    {
+        if (_disposed || _updateBusy || _updater == null) return;
+        _updateBusy = true;
+        var progress = new Progress<string>(text => SetUpdateStatus(text));
+        try
+        {
+            SetUpdateStatus("检查更新…");
+            string result = await _updater.AdvanceAsync(progress);
+            SetUpdateStatus(result);
+        }
+        catch (OperationCanceledException)
+        {
+            SetUpdateStatus("更新已取消");
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Write("update", ex);
+            SetUpdateStatus("更新失败，请稍后重试");
+        }
+        finally
+        {
+            _updateBusy = false;
+        }
+    }
+
+    private void SetUpdateStatus(string text)
+    {
+        _panel?.SetUpdateStatus(text);
+        _tray?.SetUpdateStatus(text);
     }
 }
