@@ -31,14 +31,17 @@ public sealed class UpdateWindow : ToolWindowBase
     /// <summary>用户点了「取消」。下载中才能取消，安装阶段按钮已禁用。</summary>
     public event Action? CancelRequested;
 
-    public UpdateWindow(double width = 420)
+    /// <param name="owner">
+    /// 主面板。有 owner 时按面板居中——用户刚点的就是它，弹窗必须出现在同一个位置附近，
+    /// 否则按光标屏居中会压在被 Topmost 面板下面，看起来像"没反应"。
+    /// </param>
+    public UpdateWindow(Window? owner = null, double width = 420)
     {
         Title = "在线更新";
         Width = width;
         // 高度跟内容走：失败时错误信息可能换行成两三行，固定高度会把按钮挤出去。
         SizeToContent = SizeToContent.Height;
         MinHeight = 172;
-        Topmost = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
 
         _status = Ui.Text("检查更新…", 13, FontWeights.SemiBold, Theme.TextPrimary, wrap: true);
@@ -78,8 +81,23 @@ public sealed class UpdateWindow : ToolWindowBase
         root.Children.Add(footer);
         Content = root;
 
-        // 窗口本身按光标所在屏幕居中：面板常在副屏，弹到主屏会像「跑到另一个地方去了」。
-        Loaded += (_, _) => CenterOnCursorScreen();
+        // 有面板就贴着面板居中；没有面板（从托盘唤起）才退回「光标所在屏居中」。
+        if (owner != null)
+        {
+            Owner = owner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else
+        {
+            Topmost = true;
+        }
+
+        Loaded += (_, _) =>
+        {
+            if (Owner == null) CenterOnCursorScreen();
+            // 只设 Topmost 不会抢焦点：被面板 / 别的置顶窗压住时用户以为没弹。
+            Activate();
+        };
         _lastTick = Environment.TickCount;
     }
 

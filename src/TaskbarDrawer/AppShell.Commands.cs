@@ -820,8 +820,8 @@ public sealed partial class AppShell
     }
 
     /// <summary>
-    /// 在线更新：检查 → 下载（进度窗里有百分比和速度）→ 自动应用并重启。
-    /// 状态同时回写到面板与托盘，任一入口都能看到进展。
+    /// 在线更新：检查 → 有新版才弹窗，窗内下载（百分比 / 速度）→ 自动应用并重启。
+    /// 已是最新只更新面板 / 托盘那一行字，不弹窗——否则点一下只看见一个窗口说"没事"。
     /// </summary>
     private async Task CheckForUpdateAsync()
     {
@@ -834,9 +834,19 @@ public sealed partial class AppShell
         bool applying = false;
         try
         {
-            window = new UpdateWindow();
+            SetUpdateStatus("检查更新…");
+            string version = await _updater.CheckAsync(cts.Token);
+            if (version == null)
+            {
+                SetUpdateStatus($"已是最新版本 {ShortVersion}");
+                return;
+            }
+
+            // 有 owner 就贴着面板居中：用户刚点的就是面板，弹到别处等于没反应。
+            window = new UpdateWindow(_panel != null && _panel.IsVisible ? _panel : null);
             window.CancelRequested += () => cts.Cancel();
             window.Closed += (_, _) => { if (!applying) cts.Cancel(); };
+            window.SetStatus($"发现 {version}（当前 {ShortVersion}），开始下载");
             window.Show();
 
             var progress = new Progress<string>(text =>
@@ -846,27 +856,20 @@ public sealed partial class AppShell
             });
             var transfer = new Progress<DownloadProgress>(window.SetTransfer);
 
-            SetUpdateStatus("检查更新…");
-            window.SetIndeterminate("正在读取发布清单…");
-            await _updater.CheckAndDownloadAsync(progress, transfer, cts.Token);
+            SetUpdateStatus($"发现 {version}，下载中…");
+            await _updater.DownloadAsync(progress, transfer, cts.Token);
 
-            string version = _updater.StagedVersion;
-            if (version == null)
-            {
-                string latest = $"已是最新版本 {ShortVersion}";
-                SetUpdateStatus(latest);
-                window.Finish(latest);
-                return;
-            }
+            string staged = _updater.StagedVersion;
+            if (staged == null) return;   // 取消或异常：catch 分支已经说明原因
 
             // 自动应用：下载完就直接替换并重启，不再要求用户点第二次。
             // 多停 0.5 秒是让人看清「下载完成」这一帧，否则进度条一闪就重启了。
-            window.SetInstalling($"下载完成，正在安装 {version}…");
-            SetUpdateStatus($"正在安装 {version}…");
+            window.SetInstalling($"下载完成，正在安装 {staged}…");
+            SetUpdateStatus($"正在安装 {staged}…");
             await Task.Delay(500);
 
             applying = true;
-            window.SetInstalling($"正在安装 {version}，程序即将重启…");
+            window.SetInstalling($"正在安装 {staged}，程序即将重启…");
             SetUpdateStatus(_updater.Apply());
 
             await Task.Delay(700);

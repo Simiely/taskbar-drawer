@@ -22,6 +22,7 @@ public sealed class UpdateCoordinator
 
     private readonly UpdateDownloader _downloader;
     private readonly string _currentVersion;
+    private ReleaseInfo? _available;
     private ReleaseInfo? _staged;
     private DirectoryInfo? _stagedFiles;
     private bool _applied;
@@ -35,34 +36,42 @@ public sealed class UpdateCoordinator
 
     public UpdateStage Stage => _staged == null ? UpdateStage.Idle : UpdateStage.Staged;
 
+    /// <summary>清单里发现的新版本号；null = 已是最新（或还没检查）。</summary>
+    public string? AvailableVersion => _available?.Version;
+
     /// <summary>已暂存的版本号；null = 还没有可安装的新版本。</summary>
     public string? StagedVersion => _staged?.Version;
 
     /// <summary>
-    /// 检查清单并在有新版时下载解压到 staging。<b>不</b>负责应用——
-    /// 应用必须由调用方在「界面上已经告诉用户」之后单独调用 <see cref="Apply"/>，
-    /// 否则窗口还没来得及显示就重启了。
+    /// 只做「拉清单 + 比版本」，返回有新版时的版本号，否则 null。
+    /// 单独一步是为了让界面先决定要不要弹窗：已经是最新时不该闪一个窗口出来又关掉。
     /// </summary>
-    public async Task CheckAndDownloadAsync(
+    public async Task<string?> CheckAsync(CancellationToken token = default)
+    {
+        if (_applied) return null;
+        if (_available != null) return _available.Version;
+        if (_staged != null) return _staged.Version;
+
+        var release = await _downloader.FetchManifestAsync(ManifestUrl, token);
+        if (!VersionOrder.IsNewer(release.Version, _currentVersion)) return null;
+
+        _available = release;
+        return release.Version;
+    }
+
+    /// <summary>下载 <see cref="CheckAsync"/> 发现的版本并解压到 staging，进度经 transfer 上报。</summary>
+    public async Task DownloadAsync(
         IProgress<string>? progress,
         IProgress<DownloadProgress>? transfer,
         CancellationToken token = default)
     {
-        if (_applied) return;
-        if (_staged != null && _stagedFiles != null) return;   // 已经下载过，别重复下
+        if (_available == null || _staged != null) return;
 
-        var release = await _downloader.FetchManifestAsync(ManifestUrl, token);
-        if (!VersionOrder.IsNewer(release.Version, _currentVersion))
-        {
-            progress?.Report($"已是最新版本 {_currentVersion}");
-            return;
-        }
-
-        progress?.Report($"发现 {release.Version}，开始下载");
+        progress?.Report($"正在下载 {_available.Version}");
         _stagedFiles = await _downloader.DownloadAndStageAsync(
-            release, UpdateApplicator.StagingDirectory(), progress, transfer, token);
-        _staged = release;
-        progress?.Report($"{release.Version} 已下载完成");
+            _available, UpdateApplicator.StagingDirectory(), progress, transfer, token);
+        _staged = _available;
+        progress?.Report($"{_staged.Version} 下载完成");
     }
 
     /// <summary>

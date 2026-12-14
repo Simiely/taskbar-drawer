@@ -1,3 +1,8 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using TaskbarDrawer.Core.Updater;
 using Xunit;
 
@@ -68,6 +73,41 @@ public class UpdaterTests
     [Fact]
     public void 没有暂存时应用直接被拒()
         => Assert.Equal("没有已下载的更新", new UpdateCoordinator("1.25.1").Apply());
+
+    /// <summary>清单只喂一个固定响应，专门验证「要不要弹窗」的判断。</summary>
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        private readonly string _json;
+        public StubHandler(string json) => _json = json;
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(_json, Encoding.UTF8, "application/json")
+            });
+    }
+
+    private static UpdateCoordinator CoordinatorFor(string current)
+        => new(current, new HttpClient(new StubHandler(SampleManifest)));
+
+    [Fact]
+    public async Task 有新版本时返回版本号()
+        => Assert.Equal("1.25.0", await CoordinatorFor("1.24.9").CheckAsync());
+
+    [Fact]
+    public async Task 已是最新时不返回版本_界面因此不弹窗()
+    {
+        var coordinator = CoordinatorFor("1.25.4");
+        Assert.Null(await coordinator.CheckAsync());
+        Assert.Null(coordinator.AvailableVersion);
+        Assert.Null(coordinator.StagedVersion);
+        Assert.Equal(UpdateStage.Idle, coordinator.Stage);
+    }
+
+    [Fact]
+    public async Task 版本相同时也不弹窗()
+        => Assert.Null(await CoordinatorFor("1.25.0").CheckAsync());
 
     /// <summary>
     /// 替换脚本必须自带三条硬约束——1.25.1 更新时踩到的坑：
