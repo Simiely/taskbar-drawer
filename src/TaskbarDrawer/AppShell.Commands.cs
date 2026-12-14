@@ -826,7 +826,8 @@ public sealed partial class AppShell
     /// </summary>
     private async Task CheckForUpdateAsync()
     {
-        if (_disposed || _updateBusy || _updater == null) return;
+        if (_disposed || _updateBusy) return;
+        var updater = Updater;
         _updateBusy = true;
 
         var cts = new CancellationTokenSource();
@@ -847,7 +848,7 @@ public sealed partial class AppShell
         try
         {
             SetUpdateStatus("检查更新…");
-            string version = await _updater.CheckAsync(cts.Token);
+            string version = await updater.CheckAsync(cts.Token);
             if (version == null)
             {
                 SetUpdateStatus($"已是最新版本 {ShortVersion}");
@@ -869,9 +870,9 @@ public sealed partial class AppShell
             var transfer = new Progress<DownloadProgress>(window.SetTransfer);
 
             SetUpdateStatus($"发现 {version}，下载中…");
-            await _updater.DownloadAsync(progress, transfer, cts.Token);
+            await updater.DownloadAsync(progress, transfer, cts.Token);
 
-            string staged = _updater.StagedVersion;
+            string staged = updater.StagedVersion;
             if (staged == null) return;   // 取消或异常：catch 分支已经说明原因
 
             // 自动应用：下载完就直接替换并重启，不再要求用户点第二次。
@@ -882,7 +883,7 @@ public sealed partial class AppShell
 
             applying = true;
             window.SetInstalling($"正在安装 {staged}，程序即将重启…");
-            SetUpdateStatus(_updater.Apply());
+            SetUpdateStatus(updater.Apply());
 
             await Task.Delay(700);
             window.Close();

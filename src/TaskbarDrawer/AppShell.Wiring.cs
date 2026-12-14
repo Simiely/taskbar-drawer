@@ -117,7 +117,9 @@ public sealed partial class AppShell
     private void WireSystemMonitor()
     {
         _metricsReader = new Win32SystemMetricsReader();
+        Mark("monitor.reader");
         _metrics = new SystemMetricsService(_metricsReader);
+        Mark("monitor.service");
         // 采样已移到后台线程；这里只把最新快照低优先级投递到 UI，不阻塞采样循环。
         _metrics.Updated += metrics => Safe("metrics.update", () =>
         {
@@ -132,6 +134,7 @@ public sealed partial class AppShell
             catch { /* 退出过程中 Dispatcher 已关闭，丢弃这一帧 */ }
         });
         ApplyMonitorSettings();
+        Mark("monitor.apply");
     }
 
     /// <summary>面板勾选 / 改间隔后调用：立即生效，不用重启。</summary>
@@ -140,7 +143,9 @@ public sealed partial class AppShell
         _metrics.IntervalSeconds = _settings.MonitorIntervalSeconds;
         _metrics.PreferredNetworkInterface = _settings.MonitorNetworkInterface;
         _metrics.Enabled = MonitorAny;
+        Mark("monitor.enable");
         PublishStats(_metrics.Current);
+        Mark("monitor.publish");
     }
 
     /// <summary>把一次采样推给胶囊层：横 / 竖两套文案与分段着色一起给，阈值判断只留在一处。</summary>
@@ -509,11 +514,20 @@ public sealed partial class AppShell
         _single.Exclusions = rules;
         _panel?.SetExclusionSummary(rules[0].Enabled, rules.Count - 1);
 
+        // 候选列表要枚举全系统顶层窗口：实测启动时这一步 410–582ms（[startup] panel.post，三次采样）。
+        // 排除窗口没打开时没人看这份候选，算出来纯属白等；真正要展示时再建。
+        if (_exclusionWindow == null)
+        {
+            Diagnostics.Info("exclusions",
+                $"刷新 规则={rules.Count}(资源管理器={(rules[0].Enabled ? "排除" : "不排除")}) 候选=窗口未打开");
+            return;
+        }
+
         var candidates = BuildExclusionCandidates(rules);
         // 候选数是「添加已打开的窗口」能不能用的唯一指标：用户复测时只看这一行。
         Diagnostics.Info("exclusions",
             $"刷新 规则={rules.Count}(资源管理器={(rules[0].Enabled ? "排除" : "不排除")}) 候选={candidates.Count}");
-        _exclusionWindow?.Reload(rules, candidates);
+        _exclusionWindow.Reload(rules, candidates);
     }
 
     /// <summary>

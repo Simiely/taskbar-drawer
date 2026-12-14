@@ -61,6 +61,9 @@ public sealed partial class AppShell : IDisposable
     private Thread _signalThread;
     private bool _disposed;
     private bool _showPending;
+    /// <summary>启动分段计时的秒表：装配分散在两个分部文件里，打点方法必须能共用。</summary>
+    private System.Diagnostics.Stopwatch _startupWatch;
+    private long _startupMarkAt;
     /// <summary>本轮消息里已经排过一次界面刷新：Changed 和方法末尾的刷新合并成一次重建。</summary>
     private bool _surfaceUpdateScheduled;
     /// <summary>正在打开（等窗口出现）的场景：同一场景连点两次会重复启动实例。</summary>
@@ -74,7 +77,21 @@ public sealed partial class AppShell : IDisposable
 
     /// <summary>在线更新协调器；用短版本号判断是否有新版。</summary>
     private UpdateCoordinator _updater;
+    private readonly object _updaterGate = new object();
     private bool _updateBusy;
+
+    /// <summary>
+    /// 更新器按需创建：构造里那句 `new HttpClient()` 实测要 553–635ms（[startup] updater.ctor，
+    /// 三次采样），而启动阶段根本没有任何请求要发。挡在启动路径上纯属白等。
+    /// HttpClient 本身线程安全、设计上就是长生命周期复用，所以这里用锁保证只建一次。
+    /// </summary>
+    private UpdateCoordinator Updater
+    {
+        get
+        {
+            lock (_updaterGate) return _updater ??= new UpdateCoordinator(ShortVersion);
+        }
+    }
 
     private static string ReadInformationalVersion()
     {
@@ -86,20 +103,24 @@ public sealed partial class AppShell : IDisposable
     /// <summary>提示文案里只带短版本号（构建时间太长，放托盘菜单里）。</summary>
     private static string ShortVersion => InformationalVersion.Split(' ', '+')[0];
 
+    /// <summary>启动分段打点：一行一个阶段。秒表没开（非启动路径）时直接忽略。</summary>
+    private void Mark(string stage)
+    {
+        if (_startupWatch == null) return;
+        long now = _startupWatch.ElapsedMilliseconds;
+        // 带上 GC 次数与累计暂停：某一段莫名几百毫秒时，先排除「其实是 GC 停顿」这个可能。
+        Diagnostics.Info("startup",
+            $"{stage} {now - _startupMarkAt}ms 累计 {now}ms gc={GC.CollectionCount(0)}/{GC.CollectionCount(2)} 暂停 {GC.GetTotalPauseDuration().TotalMilliseconds:F0}ms");
+        _startupMarkAt = now;
+    }
+
     public void Initialize()
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
 
         // 启动分段计时：启动慢的时候先看这一段，别用整体感觉猜瓶颈。
         // 每阶段一行 [startup]，下次重启就能定位「2 秒花在哪」。
-        var startupWatch = System.Diagnostics.Stopwatch.StartNew();
-        long startupMark = 0;
-        void Mark(string stage)
-        {
-            long now = startupWatch.ElapsedMilliseconds;
-            Diagnostics.Info("startup", $"{stage} {now - startupMark}ms 累计 {now}ms");
-            startupMark = now;
-        }
+        _startupWatch = System.Diagnostics.Stopwatch.StartNew();
 
         // 先建唤起事件：启动期间用户再点一次 exe 也能落到这里，而不是静默失败。
         StartShowSignal();
@@ -142,16 +163,19 @@ public sealed partial class AppShell : IDisposable
         bool autoStart = AutoStart.IsSupported && AutoStart.IsEnabled();
         _settings.AutoStart = autoStart;
         _settings.Save();
+        Mark("panel.settings");
         _tray.SetAutoStartChecked(autoStart);
         _panel.SetAutoStart(autoStart);
         _panel.SetMonitor(_settings.MonitorNetwork, _settings.MonitorCpu, _settings.MonitorMemory,
             _settings.MonitorIntervalSeconds);
         _panel.SetNetworkInterface(_settings.MonitorNetworkInterface);
         Safe("panel.networkInterfaces", RefreshNetworkInterfaces);
+        Mark("panel.nic");
         RefreshExclusionManager();
         _panel.SetBadgeScale(_settings.SceneBadgeSize);
 
         _tray.SetStatus($"{_stashHotkey.Gesture} 新建场景 / 展开");
+        Mark("panel.post");
 
         // Win11 默认把新托盘图标收进折叠区（^），首次运行提示一下入口在哪、热键是什么。
         if (!_settings.ShowedWelcome)
@@ -163,9 +187,17 @@ public sealed partial class AppShell : IDisposable
                 "双击托盘图标打开主面板（单击切换单窗口模式）。");
         }
 
-        _updater = new UpdateCoordinator(ShortVersion);
         UpdateSurface();
-        Mark("updater");
+        Mark("surface");
+
+        // 更新器改到后台线程预热：真正耗时的是 HttpClient 首次构造，与 UI 无关，
+        // 放后台既不挡首帧，也能让用户第一次点「检查更新」时不必再等这 600ms。
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            var warm = System.Diagnostics.Stopwatch.StartNew();
+            Safe("updater.init", () => { var unused = Updater; });
+            Diagnostics.Info("startup", $"更新器后台预热 {warm.ElapsedMilliseconds}ms");
+        });
 
         // 启动期间收到过「打开面板」的唤起：等面板和界面都就绪再补开，别把这次点击吞掉。
         if (_showPending)
@@ -182,6 +214,7 @@ public sealed partial class AppShell : IDisposable
             .ToArray();
         ToastWindow.Show(warnings.Length == 0 ? started : $"{string.Join(" · ", warnings)} · {started}");
         Mark("ready");
+        _startupWatch = null;
     }
 
     /// <summary>消息专用窗口：只用来收 WM_HOTKEY，不占屏幕、不进任务栏。</summary>
@@ -281,23 +314,31 @@ public sealed partial class AppShell : IDisposable
     private void UpdateSurface()
     {
         if (_disposed) return;
+        Mark("surface.enter");
 
         // 隐藏集合的任何变化（收纳 / 展开 / 外部还原 / 剪枝）都会走到这里：
         // 立刻落一份回收记录，别把「刚藏完就强杀」的窗口留给下一次启动。
         // Save 内部按句柄签名去重，重复调用不会产生多余的磁盘写入。
-        WindowRecovery.Save(_stash.Items);
+        var items = _stash.Items;
+        Mark("surface.items");
+        WindowRecovery.Save(items);
+        Mark("surface.save");
 
         // 只订阅自己管的那些进程：钩子是按 PID 注册期过滤的，装到无关进程上纯属浪费。
         SyncWatchedProcesses();
+        Mark("surface.watch");
 
         var groups = _stash.Groups();
         // 面板 / 托盘只列场景：dormant 是只剩快照、没有窗口的那些。
         var dormant = ChipProjection.Dormant(groups, _workspace.Summaries());
         _chips.Sync(ChipProjection.Chips(groups, dormant));
+        Mark("surface.chips");
         _tray.SetScenes(groups);
         _tray.SetHotkeys(_stashHotkey.Gesture);
+        Mark("surface.tray");
         _panel.SetScenes(groups, dormant, _stash.Count);
         _panel.SetHotkeyText(_stashHotkey.Gesture);
+        Mark("surface.panel");
         // 场景编辑窗口开着时同步刷新；场景被删掉会在里面自动关闭。
         Safe("sceneEditor.refresh", RefreshSceneEditor);
     }

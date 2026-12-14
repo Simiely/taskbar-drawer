@@ -73,15 +73,17 @@ public sealed class SystemMetricsService : IDisposable
         set => _preferredNetworkInterface = value ?? NetworkInterfaceRules.Automatic;
     }
 
-    /// <summary>立即建立基线并启动后台采样。</summary>
+    /// <summary>建立基线并启动后台采样。</summary>
     public void Start()
     {
         if (_disposed || _worker != null) return;
         _hasBaseline = false; // 重新启动时先取一次基线，避免拿很久以前的计数器算差值
-        Poll();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
-        _worker = Task.Run(() => RunAsync(token));
+        // 首次采样以前是在调用方（UI 线程）同步跑的，实测 374–400ms（[startup] monitor.apply，
+        // 三次采样）：网卡枚举这类系统调用不该挡在启动路径上。改到后台线程先采一次，
+        // 界面先用默认值，几百毫秒后由 Updated 事件推上真值。
+        _worker = Task.Run(() => RunAsync(token, pollFirst: true));
     }
 
     private void Stop()
@@ -96,10 +98,11 @@ public sealed class SystemMetricsService : IDisposable
         cts?.Dispose();
     }
 
-    private async Task RunAsync(CancellationToken token)
+    private async Task RunAsync(CancellationToken token, bool pollFirst = false)
     {
         try
         {
+            if (pollFirst) Poll();
             while (!token.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(_intervalSeconds), token).ConfigureAwait(false);
