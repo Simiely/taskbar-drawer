@@ -1,6 +1,6 @@
 # AGENTS.md · 项目规则
 
-> 📌 **文档基线**：2026-12-11 · `b66f922`（1.23.6：UI/路由/监控/标识尺寸收敛 + 第 4 轮走查）← 前序：9a2835b
+> 📌 **文档基线**：2026-12-14 · `f78eed2`（1.25.9：场景认回修复 + 更新弹窗 + 启动优化 + 路由/恢复可测化）← 前序：b66f922
 > **更新文档 / 代码后，请更新此行**（日期 + 新 commit hash），并在 CHANGELOG 追加版本。
 
 > 生成文件，勿手改。改规则请改 `schema/agents.template.md`，再运行 `python tools/repo-kit/generate.py --root . --write`。
