@@ -847,20 +847,25 @@ public sealed partial class AppShell
         bool applying = false;
         try
         {
+            // 点「检查更新」就先弹窗：检查中 / 已是最新 / 失败 都要有可见结果。
+            // 之前只在发现新版本时才弹，点一下只看到面板那一行字变了，看起来像没反应。
+            // 有 owner 就贴着面板居中：用户刚点的就是面板，弹到别处等于没反应。
+            window = new UpdateWindow(_panel != null && _panel.IsVisible ? _panel : null);
+            window.CancelRequested += CancelUpdate;
+            window.Closed += (_, _) => { if (!applying) CancelUpdate(); };
+            window.SetStatus("正在检查更新…");
+            window.Show();
+
             SetUpdateStatus("检查更新…");
             string version = await updater.CheckAsync(cts.Token);
             if (version == null)
             {
                 SetUpdateStatus($"已是最新版本 {ShortVersion}");
+                window.Finish($"已是最新版本 {ShortVersion}");
                 return;
             }
 
-            // 有 owner 就贴着面板居中：用户刚点的就是面板，弹到别处等于没反应。
-            window = new UpdateWindow(_panel != null && _panel.IsVisible ? _panel : null);
-            window.CancelRequested += CancelUpdate;
-            window.Closed += (_, _) => { if (!applying) CancelUpdate(); };
             window.SetStatus($"发现 {version}（当前 {ShortVersion}），开始下载");
-            window.Show();
 
             var progress = new Progress<string>(text =>
             {
