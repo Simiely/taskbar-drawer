@@ -9,7 +9,7 @@ internal sealed class AppResolver
     private static readonly TimeSpan NameIdTtl = TimeSpan.FromSeconds(30);
 
     private readonly DropLog log;
-    private readonly Func<DropLog, IReadOnlyList<ButtonHit>> allButtons;
+    private readonly Func<DropLog, IReadOnlyList<ButtonHit>>? allButtons;
     private readonly AutomationIdResolver automationIds;
     private readonly ShortcutResolver shortcuts;
     private readonly AppsFolderResolver apps;
@@ -23,7 +23,7 @@ internal sealed class AppResolver
     /// 「列出所有任务栏按钮」由 Platform 层用 UI Automation 提供，这里只声明需要什么。
     /// 抽成委托是为了不让 Core 反向依赖 Platform——这是本层唯一的平台能力依赖。
     /// </param>
-    public AppResolver(DropLog log, Func<DropLog, IReadOnlyList<ButtonHit>> allButtons = null)
+    public AppResolver(DropLog log, Func<DropLog, IReadOnlyList<ButtonHit>>? allButtons = null)
     {
         this.log = log;
         this.allButtons = allButtons;
