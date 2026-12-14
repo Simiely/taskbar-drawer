@@ -219,16 +219,22 @@ public sealed partial class AppShell
         _hotkeys = new HotkeyManager(_messageHost.Handle, _messageHost);
         _hotkeys.Pressed += OnHotkeyPressed;
 
-        // 上次如果是被强杀 / 断电结束的，这里把还处在隐藏状态的窗口交回任务栏。
-        Safe("recovery", () => WindowRecovery.Recover());
-
-        // 强杀时来不及还原窗口图标：窗口上会残留一张本进程已销毁的 HICON（任务栏图标空白 /
-        // 残留圆点）。启动时统一清掉失效句柄，让系统回落到窗口类图标；有效图标不动。
-        Safe("icons.cleanup", () =>
+        // 上次如果是被强杀 / 断电结束的，这里把还处在隐藏状态的窗口交回任务栏；
+        // 强杀时来不及还原窗口图标，也要清掉失效句柄（任务栏图标空白 / 残留圆点）。
+        // 这两件都是「上次没退干净」的兜底，与首帧无关：实测它们占了启动 hotkey 阶段
+        // 1746ms（40 次采样中位，见 [startup] 日志），挡在启动路径上等于白等。
+        // 放到消息循环空闲时执行，启动感知时间直接省掉这一段。
+        _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
         {
-            int cleared = NativeMethods.ClearStaleWindowIcons();
-            if (cleared > 0) Diagnostics.Info("icons", $"启动清理失效窗口图标 {cleared} 个");
-        });
+            int recovered = 0;
+            Safe("recovery", () => recovered = WindowRecovery.Recover());
+
+            int cleared = 0;
+            Safe("icons.cleanup", () => cleared = NativeMethods.ClearStaleWindowIcons());
+
+            // 这条是「延后兜底真的跑了」的证据：没有它，就分不清「执行了但没事可做」和「根本没执行」。
+            Diagnostics.Info("startup", $"延后兜底完成 恢复={recovered} 清理图标={cleared}");
+        }));
     }
 
     /// <summary>托盘：菜单动作全部是显式命令，不进规则层。</summary>
