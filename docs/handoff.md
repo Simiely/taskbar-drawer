@@ -33,7 +33,8 @@ related: []
 - **上限 6.5**：根因定案前不得高于 6.5，避免用「跑得久」替代「查清楚」。
 - **回落规则**：出现任何一次无声退出立即回落到 5.0，并记录退出码与时间；出现崩溃码 / 事件则按具体缺陷重新计分。
 
-记录（截至 2026-12-14 12:40）：受控重启 **39 轮**全部正常、0 次崩溃（+0.3）；最长连续存活 **32 分钟**（pid 53472，主动停止前无异常，+0.2）⇒ 稳定性 **5.5**。
+记录（截至 2026-12-14 12:50）：受控重启 **49 轮**全部正常、0 次崩溃（+0.4）；最长连续存活 **32 分钟**（+0.2）⇒ 稳定性 **5.6**。
+同轮补充：① 命令分派下沉到 `Core/Commands/ShellCommandDispatcher`（31 条全覆盖用例）；② `WindowRecovery` 判定抽成 `Core/RecoveryRules`（9 条用例），危险逻辑首次进入回归。
 - 版本 **1.22.4（已发布）**：修高 DPI 下胶囊文字被裁（尺寸统一 DIP + 任务栏真实 DPI，175% 统计条 64 → 112 px）；修统计条覆盖托盘程序右键菜单（新增 `Core/TrayPopupWatcher`，菜单/弹层打开期间胶囊整体隐藏、关闭恢复，三条统计条 Raise 路径统一走闸门）；构建 0/0，单测 **311/311**；本机 175% 竖排实测 4 行完整，微信 Qt 菜单 / 任务栏经典 `#32768` 菜单隐藏与恢复、桌面菜单不误判；**tag `v1.22.4` 已推送，Release 已发布**——[TaskbarDrawer v1.22.4](https://github.com/Simiely/taskbar-drawer/releases/tag/v1.22.4)，资产 `TaskbarDrawer-1.22.4-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow run `47625308426` success；本机部署 `D:\Tool\TaskbarDrawer`（1.22.4 单文件已替换，旧版备份 `TaskbarDrawer-1.22.2.exe.bak` / `TaskbarDrawer-1.22.3.exe.bak`）
 - **已知边界（1.22.4）**：极端自定义菜单如果既不触发 `MENUPOPUP`、也不抓鼠标，仍可能漏判（遇到后补窗口类名规则，不要退回全局 SHOW/HIDE）；`MENUPOPUPEND` / `CAPTUREEND` 漏事件时最坏约 2s 恢复；菜单打开期间统计条与场景胶囊整体隐藏，属于有意取舍（避免部分胶囊压住菜单）
 - 版本 **1.22.2（已发布）**：走查第 3 轮（scenario-walkthrough）覆盖 1.21–1.22.1 变更面，新增素材 S-25–S-32；修 W-01 内置拖放 / 独立版互斥单向（内置版改为持有 `Local\TaskbarDrop.SingleInstance`）、W-02 刷新间隔非档位值显示不一致；构建 0/0，单测 **285/285**；报告 `docs/walkthrough/report-3.md`，坑 `docs/问题记录/1-22-2-drop-mutex.md`；**tag `v1.22.2` 已推送，Release 已发布**——资产 `TaskbarDrawer-1.22.2-win-x64.zip` + `TaskbarDrop-0.2.2-win-x64.zip`，release workflow run `46840882221` success；本机部署 `D:\Tool\TaskbarDrawer-1.22.2-win-x64`（自启项已指向该目录，启动日志 1.22.2 / 26 个按钮 / 覆盖层启动 / chip anchor 正常）

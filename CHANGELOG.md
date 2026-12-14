@@ -2,6 +2,8 @@
 
 ## 未发布 — 2026-12-14（稳定性取证与诊断修复）
 
+- **路由可测（1.25.8 内核）**：31 条命令的分派从 `AppShell` 下沉到 `Core/Commands/ShellCommandDispatcher` + `IShellActions`，纯分派、不碰控件。`AppShell` 用嵌套 `CommandActions` 接到现有私有方法，业务逻辑未改。新增「每条命令类型都必须有分支」用例：反射构造 31 种命令逐一派发，漏接线立刻失败
+- **恢复判定可测**：`WindowRecovery.Recover` 直接操作真实窗口却零用例，条件散在 I/O 循环里。抽出 `Core/RecoveryRules.ShouldRecover/Signature`，决策表（句柄存在 / 进程号 / 进程身份 / 标题 / 可见性）由 9 条用例固化，行为不变
 - **启动三轮（收益修正）**：跳过启动时的零值发布（`_metrics.HasBaseline` 为假时不 `PublishStats`），实测 `monitor.publish` 由 246–253ms 降到 **0ms**，但首次渲染成本转移到 `surface.chips`（52–68ms → **131–139ms**），**总时长只从 694–716ms 降到 680–694ms**。真实结论：那 250ms 是胶囊层首次渲染，不是“白画”；保留此项只因为顺带消除了启动瞬间闪一下 `0%` 的观感问题
 - **启动二轮**：再降到 **694–716ms**（三次采样）。逐段打点定位后确认真正白干的是 `RefreshExclusionManager` → `BuildExclusionCandidates`：它会枚举全系统顶层窗口（实测 **410–582ms**），而排除窗口没打开时这份候选没人看，改为打开时再建。同时：更新器改按需创建 + 后台预热（不再挡启动）；`SystemMetricsService` 首次 `Poll()` 从 UI 线程移到后台线程（实测 **374–400ms**）
 - **归因纠错（重要）**：前一轮把 600ms 记在 `updater.ctor`、随后又漂到 `surface.save`，都属误判。加 GC 计数验证后排除 GC（全程 gc=0、暂停 0ms），最终由更细切点定位到真正的耗时语句。教训：**区间计时只能说明「这段里有事」，不能证明「就是这一行」**
