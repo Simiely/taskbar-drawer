@@ -1,5 +1,15 @@
 # CHANGELOG.md · 版本历史
 
+## 1.25.4 — 2026-12-14
+
+- **移除定位静默退出期间加的全部临时诊断代码**，恢复 1.25.0 之前的日志形态：
+  - 删掉 `Diagnostics.Trace` 及 16 处调用点（`trace-yyyyMMdd.log` 不再生成）。它每次定时器 tick 都同步追加文件，是本次排查的主要开销
+  - 删掉 `Diagnostics.Crash` 及 `crash-yyyyMMdd.log`：进程真崩时仍会由 `AppDomain.UnhandledException` / `DispatcherUnhandledException` 写常规日志并 flush
+  - `Safe()` 恢复「记录后继续」，不再 `throw` 重抛——单个界面操作失败不该带走整个常驻进程
+  - 移除 `Program.Main` 里为排查 WinForms 托盘菜单异常而临时加的 `SetUnhandledExceptionMode` / `ThreadException` 兜底
+  - 移除 `app.Run()` 退出码与 `ProcessExit` 两处「退出去分界线」埋点
+- `logs` 目录回到每天一个 `app-yyyyMMdd.log`；更新日志仍保留在 `update\update.log`
+
 ## 1.25.3 — 2026-12-14
 
 - **修复「更新完成后程序没起来」**：替换脚本启动新版本后改为拿进程句柄等 1.5 秒自证，起不来就重试最多 3 次，仍失败则回退到 `explorer.exe` 启动；每次尝试都写进 `update.log`，并把新进程的退出码记下来

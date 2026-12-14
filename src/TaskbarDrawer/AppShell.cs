@@ -209,18 +209,13 @@ public sealed partial class AppShell : IDisposable
     /// </summary>
     private void Safe(string scope, Action action)
     {
-        Diagnostics.Trace("ui", $"ENTER {scope}");
         try
         {
             action();
-            Diagnostics.Trace("ui", $"LEAVE {scope}");
         }
         catch (Exception ex)
         {
-            Diagnostics.Crash(scope, ex);
-            Diagnostics.Trace("ui", $"EXCEPTION {scope}: {ex.GetType().Name}: {ex.Message}");
             Diagnostics.Write(scope, ex);
-            throw;
         }
     }
 
@@ -516,12 +511,10 @@ public sealed partial class AppShell : IDisposable
 
     public void Exit()
     {
-        Diagnostics.Trace("app", "ENTER Exit()");
-        if (_disposed) { Diagnostics.Trace("app", "Exit() already disposed"); return; }
+        if (_disposed) return;
         _disposed = true;
         // 正常退出留一行：下次“进程没了”时能区分主动退出、崩溃和外部强杀。
         Diagnostics.Info("app", "正常退出");
-        Diagnostics.Trace("app", "正常退出 (sync trace)");
 
         // 场景详情 / 排除管理 / 说明是独立窗口：不先关掉，后面的关闭流程会卡在它们的消息循环里。
         try { _exclusionWindow?.Close(); } catch { /* 退出路径不再抛 */ }

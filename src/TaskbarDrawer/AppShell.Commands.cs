@@ -825,12 +825,7 @@ public sealed partial class AppShell
     /// </summary>
     private async Task CheckForUpdateAsync()
     {
-        Diagnostics.Trace("update", "ENTER CheckForUpdateAsync");
-        if (_disposed || _updateBusy || _updater == null)
-        {
-            Diagnostics.Trace("update", $"EARLY-RETURN disposed={_disposed} busy={_updateBusy} updaterNull={_updater == null}");
-            return;
-        }
+        if (_disposed || _updateBusy || _updater == null) return;
         _updateBusy = true;
 
         var cts = new CancellationTokenSource();
@@ -872,29 +867,23 @@ public sealed partial class AppShell
 
             applying = true;
             window.SetInstalling($"正在安装 {version}，程序即将重启…");
-            string message = _updater.Apply();
-            SetUpdateStatus(message);
-            Diagnostics.Trace("update", $"apply launched: {message}");
+            SetUpdateStatus(_updater.Apply());
 
             await Task.Delay(700);
             window.Close();
 
-            // 替换脚本正等着这个 pid 退出：主动退比等它 Stop-Process 干净，
+            // 替换脚本正等着这个 pid 退出：主动退比等它强杀干净，
             // 也不会让用户对着「即将重启」干站十几秒。
-            Diagnostics.Trace("update", "Environment.Exit(0) 交给替换脚本");
             Environment.Exit(0);
         }
         catch (OperationCanceledException)
         {
-            Diagnostics.Trace("update", "CANCELLED");
             SetUpdateStatus("已取消更新");
             window?.Finish("已取消更新");
         }
         catch (Exception ex)
         {
-            // 同步落盘：异步日志队列在进程被硬终止时会丢，这条不会。
-            Diagnostics.Crash("update", ex);
-            Diagnostics.Trace("update", $"EXCEPTION {ex.GetType().Name}: {ex.Message}");
+            Diagnostics.Write("update", ex);
             SetUpdateStatus("更新失败：" + ex.Message);
             window?.Finish("更新失败：" + ex.Message);
         }
@@ -902,15 +891,12 @@ public sealed partial class AppShell
         {
             _updateBusy = false;
             cts.Dispose();
-            Diagnostics.Trace("update", "LEAVE CheckForUpdateAsync");
         }
     }
 
     private void SetUpdateStatus(string text)
     {
-        Diagnostics.Trace("update.ui", $"SetUpdateStatus({text}) panelNull={_panel == null} trayNull={_tray == null}");
         _panel?.SetUpdateStatus(text);
         _tray?.SetUpdateStatus(text);
-        Diagnostics.Trace("update.ui", "SetUpdateStatus done");
     }
 }

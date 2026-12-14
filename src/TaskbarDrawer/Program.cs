@@ -45,13 +45,6 @@ public static class Program
             var shell = new AppShell();
             Diagnostics.RegisterRescue(shell.EmergencyRelease);
 
-            // 托盘菜单是 WinForms ContextMenuStrip：其 Click 回调异常走 ThreadException，
-            // 不走 WPF 的 DispatcherUnhandledException。这里补上兜底，否则这类异常静默终止进程。
-            System.Windows.Forms.Application.SetUnhandledExceptionMode(
-                System.Windows.Forms.UnhandledExceptionMode.CatchException);
-            System.Windows.Forms.Application.ThreadException += (_, e) =>
-                Diagnostics.HandleCrashException("thread", e.Exception);
-
             app.DispatcherUnhandledException += (_, e) =>
             {
                 Diagnostics.HandleDispatcherException(e.Exception);
@@ -60,13 +53,7 @@ public static class Program
             };
 
             shell.Initialize();
-
-            // WPF 消息泵自己结束（而不是被 Exit() 关掉）时，这里才会返回。
-            // 这一行是「自己退」和「被外部结束」的分界线：进程被 TerminateProcess 杀掉时永远走不到这里。
-            int exitCode = app.Run();
-            Diagnostics.Trace("app", $"app.Run() 返回 {exitCode}");
-            Diagnostics.Info("app", $"消息循环结束，退出码 {exitCode}");
-            return exitCode;
+            return app.Run();
         }
     }
 
