@@ -20,7 +20,12 @@ public static class WindowRecovery
         public long ProcessStartTicks { get; set; }
     }
 
-    private static string FilePath => Path.Combine(AppSettings.Folder, "recovery.json");
+    private static string _folder;
+
+    /// <summary>测试用：把落盘目录指到临时目录，避免碰真实用户路径。</summary>
+    internal static void OverrideFolder(string folder) => _folder = folder;
+
+    private static string FilePath => Path.Combine(_folder ?? AppSettings.Folder, "recovery.json");
 
     private static string _lastSignature;
 
