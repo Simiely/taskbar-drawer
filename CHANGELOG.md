@@ -1,5 +1,12 @@
 # CHANGELOG.md · 版本历史
 
+## 未发布 — 2026-12-14（稳定性取证与诊断修复）
+
+- **诊断**：`Diagnostics.HandleCrashException` 不再调用 `Flush()`，改用新增的 `Drain()`。原实现一次可恢复异常就会 `CompleteAdding()` + `_flushed=true`，**之后所有日志被永久静默丢弃**，正好会把后续无声退出的证据一起抹掉；`Drain()` 只等队列排空，队列保持可用
+- **启动观测**：`AppShell.Initialize` 按阶段输出 `[startup]` 耗时（不改行为）。实测 1.25.8 在「加载场景」到「清理图标」之间有 **2.08 s** 无日志空档，归属待下次重启用该打点定位后再优化
+- **告警**：`AppResolver` 的 `allButtons` 委托参数改为可空，消除 `CS8625`，构建回到 0 警告
+- **测试**：新增 `UpdateDownloaderTests`（假 `HttpMessageHandler`，7 条分支：清单解析 / 时间戳绕缓存 / HTTP 失败 / 直链失败走镜像并解压 / 大小不符 / sha256 不符 / 取消）。`UpdateDownloader` 行覆盖 0% → 约 93%；总测试 **341 → 348**，全程序行覆盖 21.8% → 22.3%
+
 ## 1.25.8 — 2026-12-14
 
 **架构：内核去 UI 框架化（依赖规则落地）**
