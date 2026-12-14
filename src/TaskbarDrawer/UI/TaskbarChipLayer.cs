@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using TaskbarDrawer.Core;
+using TaskbarDrawer.Core.Threading;
 using TaskbarDrawer.Interop;
 using Forms = System.Windows.Forms;
 
@@ -135,7 +136,7 @@ public sealed class TaskbarChipLayer : IDisposable
     private bool _menuSuppressed;
     private int _menuBlockedRaises;
 
-    public TaskbarChipLayer()
+    public TaskbarChipLayer(IUiDispatcher ui)
     {
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -154,7 +155,7 @@ public sealed class TaskbarChipLayer : IDisposable
         _guard = new DispatcherTimer(DispatcherPriority.Background) { Interval = GuardInterval };
         _guard.Tick += (_, _) => GuardTick();
 
-        _popups = new TrayPopupWatcher();
+        _popups = new TrayPopupWatcher(ui);
         _popups.SuppressionChanged += OnMenuSuppressionChanged;
 
         InstallHooks();

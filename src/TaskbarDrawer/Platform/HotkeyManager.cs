@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using TaskbarDrawer.Interop;
 
-namespace TaskbarDrawer.Core;
+namespace TaskbarDrawer.Platform;
 
 public sealed class HotkeyDefinition
 {

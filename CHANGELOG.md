@@ -1,5 +1,18 @@
 # CHANGELOG.md · 版本历史
 
+## 1.25.8 — 2026-12-14
+
+**架构：内核去 UI 框架化（依赖规则落地）**
+
+- 新增 `Core/Threading/IUiDispatcher` + `IUiTimer` 端口：内核只声明「在 UI 线程按间隔触发」，实现放 `Platform/WpfUiDispatcher`，由组合根注入
+- `SingleWindowMode`、`TrayPopupWatcher` 改为注入端口；`TaskbarChipLayer` 负责透传
+- `SystemMetricsService` 删掉从未使用的 `Dispatcher` 参数（采样早已移到后台线程，构造函数保留它属于误导）
+- 4 个平台组件移出内核到 `Platform/`：`DropOverlayForm`（WinForms）、`TaskbarModel`（UI Automation）、`HotkeyManager`（HwndSource）、`DropBridge`（Forms + Dispatcher）
+- `AppResolver` 对「枚举任务栏按钮」的依赖改为委托注入，`ButtonHit` 这个业务 DTO 留在内核——避免 Core 反向依赖 Platform
+- 结果：`Core/` 目录 **零 `System.Windows*` import**（改造前 7 个文件）
+- 新增架构测试 2 项固化规则（内核一旦 import UI 框架即红）；引入 `coverlet.collector`
+- 单测 341/341；实测覆盖率：内核 **44.3%**（3514/7924 行），全程序 21.8%
+
 ## 1.25.7 — 2026-12-14
 
 **稳定性（依据 dotnet/runtime#7342 与 MS Learn：异常逃出原生回调在 .NET Core 上是 by design 的进程级终止）**

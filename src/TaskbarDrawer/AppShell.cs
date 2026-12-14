@@ -6,6 +6,7 @@ using TaskbarDrawer.Core.Drop;
 using TaskbarDrawer.Core.Rules;
 using TaskbarDrawer.Core.Updater;
 using TaskbarDrawer.Interop;
+using TaskbarDrawer.Platform;
 using TaskbarDrawer.UI;
 
 namespace TaskbarDrawer;

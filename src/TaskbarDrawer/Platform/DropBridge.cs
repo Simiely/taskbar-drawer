@@ -3,8 +3,9 @@ using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Threading;
+using TaskbarDrawer.Core.Drop;
 
-namespace TaskbarDrawer.Core.Drop;
+namespace TaskbarDrawer.Platform;
 
 internal sealed class DropBridge : IDisposable
 {
@@ -34,7 +35,7 @@ internal sealed class DropBridge : IDisposable
     public DropBridge(DropLog log)
     {
         this.log = log;
-        resolver = new AppResolver(log);
+        resolver = new AppResolver(log, TaskbarModel.AllButtons);
         launcher = new Launcher(log);
     }
 

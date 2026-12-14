@@ -1,4 +1,4 @@
-using System.Windows.Threading;
+using TaskbarDrawer.Core.Threading;
 using TaskbarDrawer.Interop;
 
 namespace TaskbarDrawer.Core;
@@ -16,7 +16,7 @@ internal sealed class TrayPopupWatcher : IDisposable
     private const int BarMarginPx = 8;
 
     private readonly Dictionary<IntPtr, int> _open = new();
-    private readonly DispatcherTimer _restore;
+    private readonly IUiTimer _restore;
     private readonly NativeMethods.WinEventProc _proc;
 
     private IntPtr _hook;
@@ -30,11 +30,11 @@ internal sealed class TrayPopupWatcher : IDisposable
 
     internal bool IsSuppressed => _suppressed;
 
-    internal TrayPopupWatcher()
+    internal TrayPopupWatcher(IUiDispatcher ui)
     {
         _proc = OnWinEvent;
-        _restore = new DispatcherTimer(DispatcherPriority.Background) { Interval = RestoreDelay };
-        _restore.Tick += (_, _) => FinishRestore();
+        _restore = (ui ?? throw new ArgumentNullException(nameof(ui)))
+            .CreateTimer(RestoreDelay, FinishRestore);
 
         try
         {

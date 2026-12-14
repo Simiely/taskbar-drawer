@@ -1,7 +1,9 @@
 using System.Windows.Threading;
 using TaskbarDrawer.Core;
 using TaskbarDrawer.Core.Rules;
+using TaskbarDrawer.Core.Threading;
 using TaskbarDrawer.Interop;
+using TaskbarDrawer.Platform;
 using TaskbarDrawer.UI;
 
 namespace TaskbarDrawer;
@@ -14,6 +16,10 @@ namespace TaskbarDrawer;
 /// </summary>
 public sealed partial class AppShell
 {
+    /// <summary>UI 线程调度端口：内核拿它建定时器，不直接认识 Dispatcher。组合根是唯一 new 适配器的地方。</summary>
+    private IUiDispatcher _ui;
+    private IUiDispatcher Ui => _ui ??= new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
+
     /// <summary>
     /// 建服务并接上它们的内部事件。顺序即依赖：设置 → 图标 → 收纳 → 场景 → 场景写入口 → 剪枝定时器。
     /// </summary>
@@ -82,7 +88,7 @@ public sealed partial class AppShell
     /// <summary>单窗口模式：只把开关状态和「哪个场景算一个窗口」的判定接进来。</summary>
     private void WireSingleWindow()
     {
-        _single = new SingleWindowMode(Dispatcher.CurrentDispatcher);
+        _single = new SingleWindowMode(Ui);
         // 排除列表（默认只有资源管理器）；面板的「排除管理」里勾选 / 增删，改完立刻生效。
         _single.Exclusions = _settings.Exclusions();
         // 打开开关时这块屏幕上没有可接管的窗口：提示用户，而不是默默什么都不做。
@@ -111,7 +117,7 @@ public sealed partial class AppShell
     private void WireSystemMonitor()
     {
         _metricsReader = new Win32SystemMetricsReader();
-        _metrics = new SystemMetricsService(Dispatcher.CurrentDispatcher, _metricsReader);
+        _metrics = new SystemMetricsService(_metricsReader);
         // 采样已移到后台线程；这里只把最新快照低优先级投递到 UI，不阻塞采样循环。
         _metrics.Updated += metrics => Safe("metrics.update", () =>
         {
@@ -193,7 +199,7 @@ public sealed partial class AppShell
     /// <summary>任务栏胶囊：左键走规则入口，右键是三个显式命令。</summary>
     private void WireChips()
     {
-        _chips = new TaskbarChipLayer();
+        _chips = new TaskbarChipLayer(Ui);
         _chips.Clicked += entry => Safe("chip.click", () => OnChipClicked(entry));
         _chips.RenameSceneRequested += entry => Safe("chip.renameScene", () => RenameSavedGroup(entry.SavedId));
         _chips.CloseWindowsRequested += entry =>

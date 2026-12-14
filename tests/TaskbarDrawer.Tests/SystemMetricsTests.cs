@@ -55,7 +55,7 @@ public class SystemMetricsTests
     {
         var reader = new FakeReader();
         var now = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
-        using var service = new SystemMetricsService(Dispatcher.CurrentDispatcher, reader, () => now);
+        using var service = new SystemMetricsService(reader, () => now);
         int updates = 0;
         service.Updated += _ => updates++;
 
@@ -72,7 +72,7 @@ public class SystemMetricsTests
         reader.DefaultInterfaceIndex = 12;
         reader.Interfaces.Add(Sample("nic-1", true, 12, 0, 0, "以太网"));
         var now = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
-        using var service = new SystemMetricsService(Dispatcher.CurrentDispatcher, reader, () => now);
+        using var service = new SystemMetricsService(reader, () => now);
 
         service.Poll();
         now = now.AddSeconds(1);
@@ -96,7 +96,7 @@ public class SystemMetricsTests
         reader.Interfaces.Add(Sample("nic-1", true, 12, 0, 0, "以太网"));
         reader.Interfaces.Add(Sample("nic-2", true, 22, 0, 0, "WLAN"));
         var now = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
-        using var service = new SystemMetricsService(Dispatcher.CurrentDispatcher, reader, () => now);
+        using var service = new SystemMetricsService(reader, () => now);
 
         // 基线走默认路由网卡（nic-1）。
         service.Poll();

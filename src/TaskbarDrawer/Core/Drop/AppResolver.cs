@@ -9,6 +9,7 @@ internal sealed class AppResolver
     private static readonly TimeSpan NameIdTtl = TimeSpan.FromSeconds(30);
 
     private readonly DropLog log;
+    private readonly Func<DropLog, IReadOnlyList<ButtonHit>> allButtons;
     private readonly AutomationIdResolver automationIds;
     private readonly ShortcutResolver shortcuts;
     private readonly AppsFolderResolver apps;
@@ -18,9 +19,14 @@ internal sealed class AppResolver
     private readonly object gate = new();
     private (string Name, string? Id, DateTime At)? nameId;
 
-    public AppResolver(DropLog log)
+    /// <param name="allButtons">
+    /// 「列出所有任务栏按钮」由 Platform 层用 UI Automation 提供，这里只声明需要什么。
+    /// 抽成委托是为了不让 Core 反向依赖 Platform——这是本层唯一的平台能力依赖。
+    /// </param>
+    public AppResolver(DropLog log, Func<DropLog, IReadOnlyList<ButtonHit>> allButtons = null)
     {
         this.log = log;
+        this.allButtons = allButtons;
         automationIds = new AutomationIdResolver(log);
         shortcuts = new ShortcutResolver(log);
         apps = new AppsFolderResolver(log);
@@ -81,12 +87,16 @@ internal sealed class AppResolver
         }
 
         string? found = null;
-        foreach (var button in TaskbarModel.AllButtons(log))
+        var buttons = allButtons?.Invoke(log);
+        if (buttons != null)
         {
-            if (!AutomationIdResolver.IsAppId(button.AutomationId)) continue;
-            if (ButtonName.Clean(button.Name) != name) continue;
-            found = button.AutomationId;
-            break;
+            foreach (var button in buttons)
+            {
+                if (!AutomationIdResolver.IsAppId(button.AutomationId)) continue;
+                if (ButtonName.Clean(button.Name) != name) continue;
+                found = button.AutomationId;
+                break;
+            }
         }
 
         lock (gate) nameId = (name, found, DateTime.UtcNow);

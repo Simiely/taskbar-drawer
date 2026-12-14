@@ -1,8 +1,9 @@
 #nullable enable
 using System.Drawing;
 using System.Windows.Forms;
+using TaskbarDrawer.Core.Drop;
 
-namespace TaskbarDrawer.Core.Drop;
+namespace TaskbarDrawer.Platform;
 
 internal sealed class DropOverlayForm : Form
 {

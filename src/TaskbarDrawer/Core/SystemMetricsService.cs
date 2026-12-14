@@ -1,4 +1,3 @@
-using System.Windows.Threading;
 
 namespace TaskbarDrawer.Core;
 
@@ -6,7 +5,7 @@ namespace TaskbarDrawer.Core;
 /// 系统监控采样：默认 1 秒一次，CPU / 内存 / 网速三项。
 /// 采样在后台任务上执行，UI 线程只在 <see cref="Updated"/> 订阅处自行投递；
 /// 首次采样只建立基线，不产出数值；任何异常只记日志，绝不影响收纳/胶囊主流程。
-/// 构造函数保留 Dispatcher 参数以兼容现有装配与单测，但服务本身不再用 DispatcherTimer。
+/// 构造函数不接收 Dispatcher：采样已移到后台线程，UI 只收快照。
 /// </summary>
 public sealed class SystemMetricsService : IDisposable
 {
@@ -31,9 +30,8 @@ public sealed class SystemMetricsService : IDisposable
     private CancellationTokenSource _cts;
     private Task _worker;
 
-    public SystemMetricsService(Dispatcher dispatcher, ISystemMetricsReader reader, Func<DateTime> now = null)
+    public SystemMetricsService(ISystemMetricsReader reader, Func<DateTime> now = null)
     {
-        _ = dispatcher; // 保留参数以兼容现有装配与单测；采样不再依赖 DispatcherTimer
         _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _now = now ?? (() => DateTime.UtcNow);
     }

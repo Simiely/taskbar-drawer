@@ -1,4 +1,4 @@
-using System.Windows.Threading;
+using TaskbarDrawer.Core.Threading;
 using TaskbarDrawer.Interop;
 
 namespace TaskbarDrawer.Core;
@@ -15,7 +15,7 @@ namespace TaskbarDrawer.Core;
 /// </summary>
 public sealed class SingleWindowMode : IDisposable
 {
-    private readonly DispatcherTimer _coalesce;
+    private readonly IUiTimer _coalesce;
     private readonly NativeMethods.WinEventProc _callback;
     private IntPtr _hook;
     private IntPtr _moveHook;
@@ -46,23 +46,22 @@ public sealed class SingleWindowMode : IDisposable
         lastAt = now;
     }
 
-    public SingleWindowMode(Dispatcher dispatcher)
+    public SingleWindowMode(IUiDispatcher ui)
     {
         _callback = OnWinEvent;
 
         // OUTOFCONTEXT 回调在注册线程到达；用 60 ms 合并窗口把连续切换压成一次扫描。
-        _coalesce = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(60)
-        };
-        _coalesce.Tick += (_, _) =>
-        {
-            _coalesce.Stop();
-            // 定时器路径上的局部失败不该把常驻进程带走：记一条日志，下一次切换前台时再试。
-            try { Apply(_pending); }
-            catch (Exception ex) { Diagnostics.Write("single-window apply", ex); }
-            _pending = IntPtr.Zero;
-        };
+        _coalesce = (ui ?? throw new ArgumentNullException(nameof(ui)))
+            .CreateTimer(TimeSpan.FromMilliseconds(60), OnCoalesceTick);
+    }
+
+    private void OnCoalesceTick()
+    {
+        _coalesce.Stop();
+        // 定时器路径上的局部失败不该把常驻进程带走：记一条日志，下一次切换前台时再试。
+        try { Apply(_pending); }
+        catch (Exception ex) { Diagnostics.Write("single-window apply", ex); }
+        _pending = IntPtr.Zero;
     }
 
     public bool Enabled => _enabled;

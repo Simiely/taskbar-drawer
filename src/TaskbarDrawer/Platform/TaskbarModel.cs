@@ -3,12 +3,11 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using Accessibility;
+using TaskbarDrawer.Core.Drop;
 
-namespace TaskbarDrawer.Core.Drop;
+namespace TaskbarDrawer.Platform;
 
 internal sealed record TaskbarInfo(string ClassName, IntPtr Handle, Rectangle Rect);
-
-internal sealed record ButtonHit(string Name, string? AutomationId, Rectangle Rect);
 
 internal static class TaskbarModel
 {
