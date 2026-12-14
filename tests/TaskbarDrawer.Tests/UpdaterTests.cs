@@ -83,6 +83,8 @@ public class UpdaterTests
         Assert.Contains("$expectSize = 1234", script);                 // 复制后大小自证
         Assert.Contains("$expectSha = 'abc'", script);                 // 复制后 sha256 自证
         Assert.Contains("apply failed after launch", script);          // 启动后不再回滚覆盖
+        Assert.Contains("launch exited early", script);                // 启动失败要记退出码
+        Assert.Contains("fallback launch via explorer", script);       // 三次失败后的兜底
         Assert.Contains("$oldPid = 4321", script);
     }
 

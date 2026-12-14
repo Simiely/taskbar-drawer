@@ -69,7 +69,7 @@ $expectSha = '{{expectSha}}'
 function Log([string]$m) {
   try { Add-Content -LiteralPath $logPath -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {}
 }
-function Launch([string]$path) { Start-Process -FilePath $path -WorkingDirectory $appDir }
+function Launch([string]$path) { return (Start-Process -FilePath $path -WorkingDirectory $appDir -PassThru) }
 
 # 只允许一个 apply 脚本在跑：两份脚本同时往安装目录复制会互相撞锁，后一份失败后回滚，
 # 把前一份刚启动的新实例一起搞死（1.25.1 更新时真实踩到，程序直接没起来）。
@@ -123,8 +123,34 @@ try {
   }
 
   Log 'launch new version'
-  Launch $current
-  $launched = $true
+  # 启动要自证：拿到进程再等 1.5 秒看它有没有立刻消失。
+  # 实测两次出现「进程起来了但没写任何日志就没了」——用退出码把这件事变成可查的证据，
+  # 并重试 + 兜底，别让用户更新完发现程序不见了。
+  for ($n = 1; $n -le 3; $n++) {
+    $proc = Launch $current
+    Start-Sleep -Milliseconds 1500
+    if ($proc -and -not $proc.HasExited) {
+      Log ('launch ok (attempt ' + $n + ') pid=' + $proc.Id)
+      $launched = $true
+      break
+    }
+    if ($proc) {
+      $code = 0
+      try { $code = $proc.ExitCode } catch {}
+      Log ('launch exited early (attempt ' + $n + ') code=' + $code)
+    }
+    else {
+      Log ('launch returned no process (attempt ' + $n + ')')
+    }
+    Start-Sleep -Milliseconds 400
+  }
+  if (-not $launched) {
+    # 兜底：交给资源管理器按用户正常上下文启动，绕开隐藏 PowerShell 的启动环境。
+    Log 'fallback launch via explorer'
+    Start-Process explorer.exe -ArgumentList ('"' + $current + '"')
+    $launched = $true
+  }
+
   Log 'apply done'
   Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue
 }
