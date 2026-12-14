@@ -31,7 +31,13 @@ public static class Diagnostics
     static Diagnostics()
     {
         Writer.Start();
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+        // ProcessExit 只在「托管正常退出」时跑（Main 返回 / Environment.Exit）。
+        // 被 TerminateProcess 强杀时不会执行——用它区分「自己退」和「被外部结束」。
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            Trace("app", "ProcessExit（托管正常退出路径）");
+            Flush();
+        };
     }
 
     /// <summary>日志目录；首次使用时探测可写性（程序目录优先）。</summary>

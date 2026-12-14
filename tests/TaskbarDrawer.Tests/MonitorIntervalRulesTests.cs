@@ -34,4 +34,9 @@ public class MonitorIntervalRulesTests
         Assert.Equal("1 秒", MonitorIntervalRules.Describe(1));
         Assert.Equal("5 秒", MonitorIntervalRules.Describe(5));
     }
+
+    // 默认值只能有一个源：改了 AppSettings 就必须把这里一起改，否则两处会悄悄分叉。
+    [Fact]
+    public void 默认刷新间隔为两秒()
+        => Assert.Equal(2, new AppSettings().MonitorIntervalSeconds);
 }

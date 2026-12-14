@@ -42,11 +42,11 @@ public sealed class AppSettings
     /// <summary>场景标识的 8 色调色板（#RRGGBB）；可在场景编辑里逐个改色，恢复默认即还原这组值。</summary>
     public List<string> SceneBadgeColors { get; set; } = new(SceneBadge.DefaultPalette);
 
-    /// <summary>任务栏系统监控：三项独立开关（默认全关）、刷新间隔。</summary>
+    /// <summary>任务栏系统监控：三项独立开关（默认全关）、刷新间隔（默认 2 秒）。</summary>
     public bool MonitorCpu { get; set; }
     public bool MonitorMemory { get; set; }
     public bool MonitorNetwork { get; set; }
-    public int MonitorIntervalSeconds { get; set; } = 1;
+    public int MonitorIntervalSeconds { get; set; } = 2;
 
     /// <summary>任务栏拖放：把文件拖到任务栏应用图标上松手，用对应应用打开。常驻成本较高，默认关闭，可手动开启。</summary>
     public bool TaskbarDropEnabled { get; set; }

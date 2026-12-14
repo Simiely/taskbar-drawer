@@ -60,7 +60,13 @@ public static class Program
             };
 
             shell.Initialize();
-            return app.Run();
+
+            // WPF 消息泵自己结束（而不是被 Exit() 关掉）时，这里才会返回。
+            // 这一行是「自己退」和「被外部结束」的分界线：进程被 TerminateProcess 杀掉时永远走不到这里。
+            int exitCode = app.Run();
+            Diagnostics.Trace("app", $"app.Run() 返回 {exitCode}");
+            Diagnostics.Info("app", $"消息循环结束，退出码 {exitCode}");
+            return exitCode;
         }
     }
 
