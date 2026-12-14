@@ -829,6 +829,17 @@ public sealed partial class AppShell
         _updateBusy = true;
 
         var cts = new CancellationTokenSource();
+        // 关窗 / 点取消时用。必须吃掉 ObjectDisposedException：
+        // 下载结束（尤其「已是最新版本」直接 return）后 CTS 已在 finally 里释放，
+        // 而用户随后点关闭会走到这里 —— Cancel 抛出的异常落在 WPF 的窗口关闭流程里，
+        // 一路到 DispatcherUnhandledException → Environment.Exit(1)，程序凭空消失。
+        // 1.25.4 实测：看完「已是最新版本」点关闭，进程就没了，且不留任何日志。
+        void CancelUpdate()
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { /* 更新已结束，没什么可取消 */ }
+        }
+
         UpdateWindow window = null;
         // 用户点 X 关窗等于放弃更新；只有「已经在安装」之后才允许窗口消失而继续。
         bool applying = false;
@@ -844,8 +855,8 @@ public sealed partial class AppShell
 
             // 有 owner 就贴着面板居中：用户刚点的就是面板，弹到别处等于没反应。
             window = new UpdateWindow(_panel != null && _panel.IsVisible ? _panel : null);
-            window.CancelRequested += () => cts.Cancel();
-            window.Closed += (_, _) => { if (!applying) cts.Cancel(); };
+            window.CancelRequested += CancelUpdate;
+            window.Closed += (_, _) => { if (!applying) CancelUpdate(); };
             window.SetStatus($"发现 {version}（当前 {ShortVersion}），开始下载");
             window.Show();
 

@@ -1,5 +1,11 @@
 # CHANGELOG.md · 版本历史
 
+## 1.25.6 — 2026-12-14
+
+- **修复「看完更新弹窗点关闭，程序直接消失」**（1.25.2 起引入，1.25.4 实测命中）：`CheckForUpdateAsync` 在 `finally` 里 `cts.Dispose()`，而弹窗关闭回调里还会 `cts.Cancel()`。下载结束（尤其是「已是最新版本」直接 return）后用户再点关闭，`Cancel()` 抛 `ObjectDisposedException`，异常落在 WPF 的窗口关闭流程上 → `DispatcherUnhandledException` → `Environment.Exit(1)`。进程瞬间结束，**不写退出日志、不留痕迹**，看起来和之前的「无声消失」一模一样
+- 修法：关窗 / 取消统一走 `CancelUpdate()`，吞掉 `ObjectDisposedException`；已结束的更新再取消是空操作
+- 这一条也解释了 10:04 之后那次消失：弹窗开着 → 用户关闭 → 进程没了，`app-*.log` 停在 10:04:42，没有「正常退出」
+
 ## 1.25.5 — 2026-12-14
 
 - **先查版本再决定弹窗**：已是最新只在面板 / 托盘那一行字回「已是最新版本 x」，不再弹一个只写着「没事」的窗口；有新版才弹
