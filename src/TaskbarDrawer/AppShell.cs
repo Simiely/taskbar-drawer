@@ -62,11 +62,6 @@ public sealed partial class AppShell : IDisposable
     private Thread _signalThread;
     private bool _disposed;
     private bool _showPending;
-    /// <summary>
-    /// 每分钟一行存活心跳。进程被 TerminateProcess 强杀时 ProcessExit / 消息循环结束都不会触发，
-    /// 日志最后一行的时间就是死亡时刻；有它才能把「死前状态」和外部退出码对上。
-    /// </summary>
-    private System.Threading.Timer _heartbeat;
     /// <summary>启动分段计时的秒表：装配分散在两个分部文件里，打点方法必须能共用。</summary>
     private System.Diagnostics.Stopwatch _startupWatch;
     private long _startupMarkAt;
@@ -109,28 +104,6 @@ public sealed partial class AppShell : IDisposable
     /// <summary>提示文案里只带短版本号（构建时间太长，放托盘菜单里）。</summary>
     private static string ShortVersion => InformationalVersion.Split(' ', '+')[0];
 
-    /// <summary>每分钟一行存活心跳：强杀路径不触发 ProcessExit，只能靠它定位死亡时刻。</summary>
-    private void StartHeartbeat()
-    {
-        _heartbeat = new System.Threading.Timer(_ => WriteHeartbeat(), null,
-            TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
-    }
-
-    private void WriteHeartbeat()
-    {
-        try
-        {
-            using var self = System.Diagnostics.Process.GetCurrentProcess();
-            self.Refresh();
-            Diagnostics.Info("alive",
-                $"rss={self.WorkingSet64 / 1048576}MB private={self.PrivateMemorySize64 / 1048576}MB handles={self.HandleCount} threads={self.Threads.Count}");
-        }
-        catch
-        {
-            // 心跳失败不影响运行：取进程信息偶尔会被权限/系统恢复打断。
-        }
-    }
-
     /// <summary>启动分段打点：一行一个阶段。秒表没开（非启动路径）时直接忽略。</summary>
     private void Mark(string stage)
     {
@@ -147,7 +120,6 @@ public sealed partial class AppShell : IDisposable
         _dispatcher = Dispatcher.CurrentDispatcher;
         // 命令分派表在 Core，可单测；这里只把动作实现接上。
         _commandDispatcher = new ShellCommandDispatcher(new CommandActions(this));
-        StartHeartbeat();
 
         // 启动分段计时：启动慢的时候先看这一段，别用整体感觉猜瓶颈。
         // 每阶段一行 [startup]，下次重启就能定位「2 秒花在哪」。
@@ -648,8 +620,6 @@ public sealed partial class AppShell : IDisposable
         _pruneTimer?.Stop();
         _eventPrune?.Stop();
         _reattachTimer?.Stop();
-        _heartbeat?.Dispose();
-        _heartbeat = null;
         try
         {
             if (_windowShownHook != IntPtr.Zero)
