@@ -82,7 +82,7 @@ public static class WindowRecovery
                 // 已经可见的说明它自己回来了或用户已处理，不要再碰。
                 if (!RecoveryRules.ShouldRecover(
                         windowExists: true,
-                        recordedProcessId: entry.ProcessId,
+                        recordedProcessId: (int)entry.ProcessId,
                         actualProcessId: (int)pid,
                         identityMatches: ProcessIdentityMatches(pid, entry.ProcessStartTicks),
                         recordedTitle: entry.Title,
