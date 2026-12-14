@@ -78,12 +78,17 @@ public static class WindowRecovery
                 if (!NativeMethods.IsWindow(hwnd)) continue;
 
                 NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
-                if (entry.ProcessId != 0 && pid != entry.ProcessId) continue;
-                if (!ProcessIdentityMatches(pid, entry.ProcessStartTicks)) continue;
-                if (!string.Equals(NativeMethods.Title(hwnd), entry.Title, StringComparison.Ordinal)) continue;
-
-                // 已经可见：它自己回来了或用户已处理，不要再碰。
-                if (NativeMethods.IsWindowVisible(hwnd)) continue;
+                // 判定规则见 RecoveryRules：句柄会被复用，所以进程身份 / 标题 / 可见性都要对得上。
+                // 已经可见的说明它自己回来了或用户已处理，不要再碰。
+                if (!RecoveryRules.ShouldRecover(
+                        windowExists: true,
+                        recordedProcessId: entry.ProcessId,
+                        actualProcessId: (int)pid,
+                        identityMatches: ProcessIdentityMatches(pid, entry.ProcessStartTicks),
+                        recordedTitle: entry.Title,
+                        actualTitle: NativeMethods.Title(hwnd),
+                        visible: NativeMethods.IsWindowVisible(hwnd)))
+                    continue;
 
                 // 显示成最小化：窗口回到任务栏，但不抢焦点、不打断开机流程。
                 NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWMINNOACTIVE);

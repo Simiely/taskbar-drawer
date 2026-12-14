@@ -358,9 +358,14 @@ public sealed class AppSettings
         }
     }
 
+    /// <summary>保存耗时的分段日志只在进程内报一次，避免每次改设置都刷一行。</summary>
+    private bool _timingLogged;
+
+    private static double ElapsedMs(long from, long to) =>
+        (to - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+
     public void Save()
-    {
-        Version = CurrentVersion;
+    {        Version = CurrentVersion;
         SingleWindowExclusions =
             WindowExclusion.Normalize(SingleWindowExclusions, ExcludeExplorerFromSingleWindow);
         ExcludeExplorerFromSingleWindow = SingleWindowExclusions[0].Enabled;
@@ -369,8 +374,19 @@ public sealed class AppSettings
         {
             Directory.CreateDirectory(Folder);
             string temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            long serializeStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            string json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+            long serializeEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+            File.WriteAllText(temp, json);
             File.Move(temp, FilePath, true);
+            long writeEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+            // 只报一次：用来分清 105ms 是花在序列化还是写盘，别凭猜优化。
+            if (!_timingLogged)
+            {
+                _timingLogged = true;
+                Diagnostics.Info("settings",
+                    $"保存耗时 序列化={ElapsedMs(serializeStart, serializeEnd):F1}ms 写盘={ElapsedMs(serializeEnd, writeEnd):F1}ms");
+            }
         }
         catch (Exception ex)
         {

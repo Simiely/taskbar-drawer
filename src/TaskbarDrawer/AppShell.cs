@@ -154,13 +154,19 @@ public sealed partial class AppShell : IDisposable
         // 运行时组只在内存里：重启后先把已经开着的场景窗口认回来，再启动单窗口模式。
         // 否则同场景的窗口会被当成「别的窗口」最小化（实机日志 12:34:30）。
         Safe("scene.reclaimVisible", () => _scenes.ReclaimVisibleScenes());
+        Mark("panel.reclaim");
         _single.Start();
+        Mark("panel.singleStart");
         SetSingleWindowMode(_settings.SingleWindowMode, persist: false);
+        Mark("panel.singleMode");
         SetTaskbarDropEnabled(_settings.TaskbarDropEnabled, persist: false);
+        Mark("panel.single");
 
         // 先修一次 Run 项里的旧 exe 路径：升级后它仍指向旧目录，开机拉的是旧副本。
         Safe("autostart.repair", AutoStart.Repair);
+        Mark("panel.autostartRepair");
         bool autoStart = AutoStart.IsSupported && AutoStart.IsEnabled();
+        Mark("panel.autostartRead");
         _settings.AutoStart = autoStart;
         _settings.Save();
         Mark("panel.settings");
