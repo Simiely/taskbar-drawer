@@ -19,7 +19,10 @@ public sealed class SceneService
     {
         _workspace = workspace;
         _stash = stash;
-        _enumerateVisible = enumerateVisible ?? (() => WindowEnumerator.Enumerate(includeMinimized: false));
+        // 场景认回关心的是「这个程序回来了」，不是「窗口此刻是否最小化」：
+        // 重开后被最小化（或自启就最小化）的程序，若按 includeMinimized:false 枚举，
+        // 会永远认不回来，表现为成员「掉出组」。
+        _enumerateVisible = enumerateVisible ?? (() => WindowEnumerator.Enumerate(includeMinimized: true));
     }
 
     /// <summary>

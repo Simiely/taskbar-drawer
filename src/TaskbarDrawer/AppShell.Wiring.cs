@@ -76,8 +76,10 @@ public sealed partial class AppShell
                 // 应用换图标（浏览器切页面换 favicon）没有任何事件可订阅，只能定期补。
                 _stash.ReapplyIcons();
             }
-            // 新窗口事件钩子装不上时，用 5 s 巡检兜底「关掉又重开的程序认不回来」。
-            if (_windowShownHook == IntPtr.Zero)
+            // 新窗口事件只给一次机会：Electron / Qt 程序常在标题就绪前就 SHOW，
+            // 那一次会被准入过滤挡掉，之后不再有事件，成员就永久掉出组。
+            // 所以只要「有展开场景缺成员」就兜底对账，不依赖钩子是否装上。
+            if (_windowShownHook == IntPtr.Zero || HasMissingMembers())
                 Safe("reattach.scan", ReattachVisibleCandidates);
             // 兜底落盘：隐藏集合变化的第一时间由 UpdateSurface 写，这里只补外部还原 / 关闭。
             WindowRecovery.Save(_stash.Items);
@@ -448,6 +450,9 @@ public sealed partial class AppShell
 
         int runningGroupId = _stash.GroupIdOfSaved(detail.Id);
         editor.Reload(detail, runningGroupId, BuildAppendableWindows(detail, runningGroupId));
+        // 一行诊断：详情窗里「已打开」曾因调用方不传 openKeys 而恒为 0，这里留痕便于核对。
+        Diagnostics.Info("scene",
+            $"详情刷新 {detail.Name} 打开={detail.Windows.Count(window => window.IsOpen)}/{detail.Windows.Count}");
     }
 
     /// <summary>

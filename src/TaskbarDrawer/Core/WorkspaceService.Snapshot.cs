@@ -281,8 +281,7 @@ public sealed partial class WorkspaceService
         return list;
     }
 
-    private static string ProcessPathOf(uint pid)
-    {
+    private static string ProcessPathOf(uint pid)    {
         try
         {
             using var process = Process.GetProcessById((int)pid);

@@ -479,10 +479,19 @@ public sealed partial class AppShell : IDisposable
     }
 
     /// <summary>
-    /// 事件钩子装不上时的 5 s 兜底：只有「有展开场景缺成员」时才枚举窗口，
-    /// 正常情况下这条分支一次都不会跑。
+    /// 事件钩子只是「尽快」手段：真正保证认回的是这个 5 s 对账。
+    /// 只在「有展开场景还缺成员」时才枚举窗口，补齐后自动停。
     /// </summary>
     private void ReattachVisibleCandidates()
+    {
+        if (!HasMissingMembers()) return;
+        // 必须包含最小化窗口：重新打开的程序常常处于最小化，只看可见窗口会永远认不回。
+        foreach (var window in WindowEnumerator.Enumerate(includeMinimized: true))
+            _scenes.TryReattach(window.Handle);
+    }
+
+    /// <summary>有展开的场景还缺成员（快照里的数量多于运行中组的实际成员）。</summary>
+    private bool HasMissingMembers()
     {
         foreach (var group in _stash.Groups())
         {
@@ -490,11 +499,9 @@ public sealed partial class AppShell : IDisposable
             var saved = _workspace.Find(group.SavedId);
             if (saved == null) continue;
             int live = _stash.Items.Count(i => i.GroupId == group.Id && NativeMethods.IsWindow(i.Handle));
-            if (saved.Windows.Count <= live) continue;
-
-            foreach (var window in WindowEnumerator.Enumerate(includeMinimized: false))
-                _scenes.TryReattach(window.Handle);
+            if (saved.Windows.Count > live) return true;
         }
+        return false;
     }
 
     /// <summary>把订阅集合同步成「当前记录里的进程」。钩子按 PID 注册，进程退出后跟着消失。</summary>
