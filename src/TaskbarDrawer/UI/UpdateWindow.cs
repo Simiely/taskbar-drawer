@@ -152,8 +152,9 @@ public sealed class UpdateWindow : ToolWindowBase
     public void Finish(string text)
     {
         _finished = true;
-        _bar.IsIndeterminate = false;
-        _bar.Value = 100;
+        // 进度条与细节行都是过程产物：结束后留着会显示满格进度和「正在检查更新…」这种过期文案。
+        _bar.Visibility = Visibility.Collapsed;
+        _detail.Visibility = Visibility.Collapsed;
         SetStatus(text);
         SetButton("关闭", enabled: true);
     }
