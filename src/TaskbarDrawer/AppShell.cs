@@ -89,6 +89,18 @@ public sealed partial class AppShell : IDisposable
     public void Initialize()
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
+
+        // 启动分段计时：启动慢的时候先看这一段，别用整体感觉猜瓶颈。
+        // 每阶段一行 [startup]，下次重启就能定位「2 秒花在哪」。
+        var startupWatch = System.Diagnostics.Stopwatch.StartNew();
+        long startupMark = 0;
+        void Mark(string stage)
+        {
+            long now = startupWatch.ElapsedMilliseconds;
+            Diagnostics.Info("startup", $"{stage} {now - startupMark}ms 累计 {now}ms");
+            startupMark = now;
+        }
+
         // 先建唤起事件：启动期间用户再点一次 exe 也能落到这里，而不是静默失败。
         StartShowSignal();
 
@@ -98,17 +110,25 @@ public sealed partial class AppShell : IDisposable
         // 3) 托盘必须在热键注册之前——注册失败要弹托盘气泡；
         // 4) 面板必须最后建：它要读已生效的热键文案和外观设置。
         WireServices();
+        Mark("services");
         WireSingleWindow();
         WireReattach();
+        Mark("single+reattach");
         WireChips();
+        Mark("chips");
         WireSystemMonitor();
+        Mark("monitor");
         // 拖放与主程序共用一套日志与生命周期，不再单独建托盘 / 配置 / 互斥。
         _drop = new DropBridge(new DropLog(message => Diagnostics.Info("drop", message)));
+        Mark("drop");
         WireHotkeyHost();
+        Mark("hotkey");
         WireTray();
+        Mark("tray");
         WireRules();
         RegisterHotkeys();
         WirePanel();
+        Mark("panel");
 
         // 运行时组只在内存里：重启后先把已经开着的场景窗口认回来，再启动单窗口模式。
         // 否则同场景的窗口会被当成「别的窗口」最小化（实机日志 12:34:30）。
@@ -145,6 +165,7 @@ public sealed partial class AppShell : IDisposable
 
         _updater = new UpdateCoordinator(ShortVersion);
         UpdateSurface();
+        Mark("updater");
 
         // 启动期间收到过「打开面板」的唤起：等面板和界面都就绪再补开，别把这次点击吞掉。
         if (_showPending)
@@ -160,6 +181,7 @@ public sealed partial class AppShell : IDisposable
             .Where(warning => !string.IsNullOrEmpty(warning))
             .ToArray();
         ToastWindow.Show(warnings.Length == 0 ? started : $"{string.Join(" · ", warnings)} · {started}");
+        Mark("ready");
     }
 
     /// <summary>消息专用窗口：只用来收 WM_HOTKEY，不占屏幕、不进任务栏。</summary>
