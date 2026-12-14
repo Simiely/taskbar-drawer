@@ -316,7 +316,20 @@ public sealed class TaskbarChipLayer : IDisposable
     private void KickGuard()
     {
         if (_disposed) return;
+
+        bool wasRunning = _guard.IsEnabled;
         _guardTicks = GuardTicks;
+
+        // 第一次立刻跑一轮：等下一个 400 ms tick 会让胶囊最多晚 400 ms 才复位。
+        // 日志里 378–411 ms 的「耗时」就是这段等待（那是触发到复位的延迟，不是执行开销），
+        // 而这条路径自己的验收线是「几十毫秒」。前景切换分支只做轻活（统计条 + 命中测试），
+        // 同步跑一轮不会把事件回调拖长。
+        if (!wasRunning)
+        {
+            GuardTick();
+            if (_disposed || _guardTicks <= 0) return;
+        }
+
         if (!_guard.IsEnabled) _guard.Start();
     }
 

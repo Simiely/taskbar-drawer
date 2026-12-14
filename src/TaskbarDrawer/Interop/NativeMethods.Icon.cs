@@ -196,14 +196,24 @@ public static partial class NativeMethods
 
         EnumWindows((hwnd, _) =>
         {
-            // 挂起的窗口跳过：读写图标要跨进程发消息，别为它们各等一次超时。
-            if (hwnd == IntPtr.Zero || IsHungAppWindow(hwnd)) return true;
-            GetWindowThreadProcessId(hwnd, out uint pid);
-            if (pid == self) return true;
+            // 原生回调：异常逃回 user32 的枚举循环会直接终止进程（.NET Core by design），
+            // 全局兜底不参与这条路径，只能就地隔离。
+            try
+            {
+                // 挂起的窗口跳过：读写图标要跨进程发消息，别为它们各等一次超时。
+                if (hwnd == IntPtr.Zero || IsHungAppWindow(hwnd)) return true;
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                if (pid == self) return true;
 
-            if (ClearStaleIconSlot(hwnd, big: true)) cleared++;
-            if (ClearStaleIconSlot(hwnd, big: false)) cleared++;
-            return true;
+                if (ClearStaleIconSlot(hwnd, big: true)) cleared++;
+                if (ClearStaleIconSlot(hwnd, big: false)) cleared++;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Write("window icons", ex);
+                return true;
+            }
         }, IntPtr.Zero);
 
         return cleared;

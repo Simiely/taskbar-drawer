@@ -1,5 +1,18 @@
 # CHANGELOG.md · 版本历史
 
+## 1.25.7 — 2026-12-14
+
+**稳定性（依据 dotnet/runtime#7342 与 MS Learn：异常逃出原生回调在 .NET Core 上是 by design 的进程级终止）**
+
+- 4 处 Win32 回调加就地 `try/catch`：`WindowEnumerator.Enumerate`、`WorkspaceService.TopLevelWindows`、`NativeMethods.ClearStaleWindowIcons`、`TaskbarModel.FindTaskList`。此前这些回调里任何一个异常都会让进程瞬间消失，且全局兜底完全不参与
+- `DispatcherUnhandledException` 改为按可恢复性分流：可恢复 → 记录 + `Handled=true` 继续运行；致命（OOM / 访问越界 / 栈溢出 / SEH / 坏映像）→ `Application.Shutdown(1)`。不再无条件 `Environment.Exit(1)`——既不会因一次界面异常带走常驻进程，也不会因硬退跳过 `Exit()` 清理而把收纳窗口留在隐藏状态
+- 新增退出遥测一行：`app.Run()` 返回时记录退出码。被外部强杀时这行不会出现，正好作为判据
+
+**效率**
+
+- 守卫首轮改为**立即执行**：此前 `KickGuard` 只启动 400ms 定时器，胶囊最多晚 400ms 才复位。日志里 378–411ms 的「耗时」是**触发到复位的延迟**，不是执行开销（该路径自己的验收线是「几十毫秒」）
+- `Safe()` 在 **Debug 构建**下用 `Stopwatch` 打点，单次 ≥8ms 记一行 `[perf]`；发布版零开销
+
 ## 1.25.6 — 2026-12-14
 
 - **修复「看完更新弹窗点关闭，程序直接消失」**（1.25.2 起引入，1.25.4 实测命中）：`CheckForUpdateAsync` 在 `finally` 里 `cts.Dispose()`，而弹窗关闭回调里还会 `cts.Cancel()`。下载结束（尤其是「已是最新版本」直接 return）后用户再点关闭，`Cancel()` 抛 `ObjectDisposedException`，异常落在 WPF 的窗口关闭流程上 → `DispatcherUnhandledException` → `Environment.Exit(1)`。进程瞬间结束，**不写退出日志、不留痕迹**，看起来和之前的「无声消失」一模一样

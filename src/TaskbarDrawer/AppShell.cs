@@ -209,6 +209,11 @@ public sealed partial class AppShell : IDisposable
     /// </summary>
     private void Safe(string scope, Action action)
     {
+#if DEBUG
+        // 只在 Debug 构建打点：用来回答「UI 线程上到底哪一段慢」。
+        // 发布版不测——一行日志也不该出现在用户机器上。
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+#endif
         try
         {
             action();
@@ -217,6 +222,14 @@ public sealed partial class AppShell : IDisposable
         {
             Diagnostics.Write(scope, ex);
         }
+#if DEBUG
+        finally
+        {
+            watch.Stop();
+            if (watch.ElapsedMilliseconds >= 8)
+                Diagnostics.Info("perf", $"{scope} {watch.ElapsedMilliseconds}ms");
+        }
+#endif
     }
 
     /// <summary>

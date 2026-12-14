@@ -207,39 +207,49 @@ public sealed partial class WorkspaceService
 
         NativeMethods.EnumWindows((hwnd, lParam) =>
         {
-            if (WindowEnumerator.IsOwnProcessWindow(hwnd)) return true;
-            if (WindowEnumerator.IsShellWindow(hwnd)) return true;
-
-            NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
-            if (!paths.TryGetValue(pid, out string path))
+            // 原生回调：异常逃回 user32 的枚举循环会直接终止进程（.NET Core by design），
+            // 全局兜底不参与这条路径，只能就地隔离。
+            try
             {
-                path = ProcessPathOf(pid);
-                paths[pid] = path;
+                if (WindowEnumerator.IsOwnProcessWindow(hwnd)) return true;
+                if (WindowEnumerator.IsShellWindow(hwnd)) return true;
+
+                NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+                if (!paths.TryGetValue(pid, out string path))
+                {
+                    path = ProcessPathOf(pid);
+                    paths[pid] = path;
+                }
+
+                NativeMethods.GetWindowRect(hwnd, out var rect);
+                bool minimized = NativeMethods.IsIconic(hwnd);
+                // 最小化窗口的 GetWindowRect 是 -32000 哨兵：同程序窗口会全部排在同一位置，
+                // 位次与「最近矩形」都失去意义（日志 13:37:17 把另一块屏的资源管理器挪了过来）。
+                // 还原位置统一读 rcNormalPosition，与保存侧口径一致。
+                if (minimized && NativeMethods.TryNormalRectOf(hwnd, out var normal) && !normal.IsEmpty)
+                    rect = normal;
+
+                list.Add(new TopWindow
+                {
+                    Handle = hwnd,
+                    Path = path,
+                    Rect = rect,
+                    // 缩掉场景前缀再比较标题，否则「同标题优先」会因为我们自己加的前缀失配。
+                    Title = SceneTitle.Strip(NativeMethods.Title(hwnd)),
+                    ClassName = NativeMethods.ClassName(hwnd),
+                    Visible = NativeMethods.IsWindowVisible(hwnd),
+                    ToolWindow = (NativeMethods.ExStyle(hwnd) & NativeMethods.WS_EX_TOOLWINDOW) != 0,
+                    Cloaked = NativeMethods.IsCloaked(hwnd, out _),
+                    Minimized = minimized,
+                    Owned = NativeMethods.Owner(hwnd) != IntPtr.Zero
+                });
+                return true;
             }
-
-            NativeMethods.GetWindowRect(hwnd, out var rect);
-            bool minimized = NativeMethods.IsIconic(hwnd);
-            // 最小化窗口的 GetWindowRect 是 -32000 哨兵：同程序窗口会全部排在同一位置，
-            // 位次与「最近矩形」都失去意义（日志 13:37:17 把另一块屏的资源管理器挪了过来）。
-            // 还原位置统一读 rcNormalPosition，与保存侧口径一致。
-            if (minimized && NativeMethods.TryNormalRectOf(hwnd, out var normal) && !normal.IsEmpty)
-                rect = normal;
-
-            list.Add(new TopWindow
+            catch (Exception ex)
             {
-                Handle = hwnd,
-                Path = path,
-                Rect = rect,
-                // 缩掉场景前缀再比较标题，否则「同标题优先」会因为我们自己加的前缀失配。
-                Title = SceneTitle.Strip(NativeMethods.Title(hwnd)),
-                ClassName = NativeMethods.ClassName(hwnd),
-                Visible = NativeMethods.IsWindowVisible(hwnd),
-                ToolWindow = (NativeMethods.ExStyle(hwnd) & NativeMethods.WS_EX_TOOLWINDOW) != 0,
-                Cloaked = NativeMethods.IsCloaked(hwnd, out _),
-                Minimized = minimized,
-                Owned = NativeMethods.Owner(hwnd) != IntPtr.Zero
-            });
-            return true;
+                Diagnostics.Write("top windows", ex);
+                return true;
+            }
         }, IntPtr.Zero);
 
         return list;

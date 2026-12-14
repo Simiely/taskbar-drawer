@@ -116,13 +116,22 @@ internal static class TaskbarModel
     private static IntPtr FindTaskList(IntPtr bar)
     {
         var found = IntPtr.Zero;
+        // 原生回调里抛异常会直接终止进程（.NET Core by design），必须就地兜住。
         Native.EnumChildWindows(bar, (hwnd, _) =>
         {
-            var name = new System.Text.StringBuilder(64);
-            Native.GetClassName(hwnd, name, name.Capacity);
-            if (!string.Equals(name.ToString(), "MSTaskListWClass", StringComparison.Ordinal)) return true;
-            found = hwnd;
-            return false;
+            try
+            {
+                var name = new System.Text.StringBuilder(64);
+                Native.GetClassName(hwnd, name, name.Capacity);
+                if (!string.Equals(name.ToString(), "MSTaskListWClass", StringComparison.Ordinal)) return true;
+                found = hwnd;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Write("taskbar list", ex);
+                return true;
+            }
         }, IntPtr.Zero);
         return found;
     }

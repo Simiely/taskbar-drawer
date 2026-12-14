@@ -47,15 +47,39 @@ public static class Program
 
             app.DispatcherUnhandledException += (_, e) =>
             {
+                // 按「可恢复 / 不可恢复」分流，而不是一律杀掉常驻进程。
+                // 依据微软《应用程序管理概述》给的策略：可恢复 → 记录 + Handled=true 继续；
+                // 不可恢复 → 记录后有序关闭。退出走 Application.Shutdown(1) 而不是
+                // Environment.Exit：后者跳过 Exit() 清理，会把收纳中的窗口留在隐藏状态。
                 Diagnostics.HandleDispatcherException(e.Exception);
                 e.Handled = true;
-                Environment.Exit(1);
+
+                if (!IsFatal(e.Exception)) return;
+
+                try { app.Shutdown(1); }
+                catch { Environment.Exit(1); }   // 连有序关闭都做不到时才硬退
             };
 
             shell.Initialize();
-            return app.Run();
+
+            int exitCode = app.Run();
+            // 唯一一行退出遥测：进程下一次「消失」时，能立刻区分「自己退」与「被外部结束」。
+            // 被 TerminateProcess 强杀时这行不会执行，正是它作为判据的价值。
+            Diagnostics.Info("app", $"消息循环结束，退出码 {exitCode}");
+            return exitCode;
         }
     }
+
+    /// <summary>
+    /// 出现这些异常说明进程状态已经不可信，继续跑只会制造更难查的失败，应当有序退出。
+    /// 其余异常（空引用、越界、I/O 失败等）一律视为单次操作失败：记录后继续。
+    /// </summary>
+    internal static bool IsFatal(Exception exception)
+        => exception is OutOfMemoryException
+            or AccessViolationException
+            or StackOverflowException
+            or System.Runtime.InteropServices.SEHException
+            or BadImageFormatException;
 
     /// <summary>
     /// 取单实例互斥体。waitForPrevious 为 true（提权重启）时最多等 10 秒，

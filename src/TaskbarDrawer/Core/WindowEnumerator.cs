@@ -60,28 +60,39 @@ public static class WindowEnumerator
 
         NativeMethods.EnumWindows((hwnd, state) =>
         {
-            // 先用「不读标题」的快速判据过滤：读标题是跨进程 SendMessageTimeout，
-            // 必然被排除的窗口不值得为它等一次超时。
-            if (ExclusionReason(hwnd, checkTitle: false) != null) return true;
-
-            bool minimized = NativeMethods.IsIconic(hwnd);
-            if (minimized && !includeMinimized) return true;
-
-            string title = NativeMethods.Title(hwnd);
-            if (title.Length == 0) return true;
-
-            NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
-            NativeMethods.GetWindowRect(hwnd, out var rect);
-
-            list.Add(new WindowCandidate
+            // 交给 Win32 的回调：异常逃回原生栈在 .NET Core 上是 fatal FailFast，
+            // AppDomain / Dispatcher 那些全局兜底根本不会执行（dotnet/runtime#7342，
+            // CoreCLR 维护者明确说是 by design）。只能就地隔离。
+            try
             {
-                Handle = hwnd,
-                Title = title,
-                ClassName = NativeMethods.ClassName(hwnd),
-                ProcessId = pid,
-                Rect = rect
-            });
-            return true;
+                // 先用「不读标题」的快速判据过滤：读标题是跨进程 SendMessageTimeout，
+                // 必然被排除的窗口不值得为它等一次超时。
+                if (ExclusionReason(hwnd, checkTitle: false) != null) return true;
+
+                bool minimized = NativeMethods.IsIconic(hwnd);
+                if (minimized && !includeMinimized) return true;
+
+                string title = NativeMethods.Title(hwnd);
+                if (title.Length == 0) return true;
+
+                NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+                NativeMethods.GetWindowRect(hwnd, out var rect);
+
+                list.Add(new WindowCandidate
+                {
+                    Handle = hwnd,
+                    Title = title,
+                    ClassName = NativeMethods.ClassName(hwnd),
+                    ProcessId = pid,
+                    Rect = rect
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Write("enumerate", ex);
+                return true;
+            }
         }, IntPtr.Zero);
 
         return list;
