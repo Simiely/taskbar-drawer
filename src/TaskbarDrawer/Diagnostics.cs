@@ -76,7 +76,18 @@ public static class Diagnostics
     {
         RunRescue();
         Write(scope, exception);
-        Flush();
+        // 这里只能用 Drain：异常是可恢复的，进程还要继续跑。
+        // 用 Flush 会把队列 CompleteAdding 掉，之后所有日志被永久丢弃——
+        // 那正好会把「之后发生的无声退出」的证据一起抹掉。
+        Drain();
+    }
+
+    /// <summary>把已排队的日志推完，但保持队列可用（进程继续运行）。最多等 2 秒。</summary>
+    private static void Drain()
+    {
+        if (_flushed) return;
+        DateTime deadline = DateTime.UtcNow.AddSeconds(2);
+        while (Queue.Count > 0 && DateTime.UtcNow < deadline) Thread.Sleep(10);
     }
 
     private static void RunRescue()
