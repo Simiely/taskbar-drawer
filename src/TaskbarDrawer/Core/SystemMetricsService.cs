@@ -22,7 +22,7 @@ public sealed class SystemMetricsService : IDisposable
     private string _networkId;
     private volatile string _preferredNetworkInterface = NetworkInterfaceRules.Automatic;
     private DateTime _previousAt;
-    private bool _hasBaseline;
+    private volatile bool _hasBaseline;
     private volatile bool _disposed;
     private DateTime _lastErrorLogAt;
 
@@ -43,6 +43,12 @@ public sealed class SystemMetricsService : IDisposable
     }
 
     public event Action<SystemMetrics> Updated;
+
+    /// <summary>
+    /// 是否已经采到第一份基线。首次采样在后台线程完成，这里只是给界面一个判断依据：
+    /// 没有基线时 Current 全是 0，推给界面只会白画一遍。
+    /// </summary>
+    public bool HasBaseline => _hasBaseline;
 
     /// <summary>后台采样是否在运行。</summary>
     public bool Enabled

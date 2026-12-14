@@ -144,7 +144,10 @@ public sealed partial class AppShell
         _metrics.PreferredNetworkInterface = _settings.MonitorNetworkInterface;
         _metrics.Enabled = MonitorAny;
         Mark("monitor.enable");
-        PublishStats(_metrics.Current);
+        // 启动瞬间还没有基线，Current 全是 0：这次发布只会把一排 0 画上屏（实测 246–253ms，
+        // [startup] monitor.publish，三次采样），而首轮采样在后台约 200ms 后就绪并会自己推真值。
+        // 没有基线就不发布，胶囊等真值上屏。
+        if (_metrics.HasBaseline) PublishStats(_metrics.Current);
         Mark("monitor.publish");
     }
 
