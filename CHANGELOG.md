@@ -2,6 +2,8 @@
 
 ## 未发布 — 2026-12-14（稳定性取证与诊断修复）
 
+- **启动**：把「上次被强杀」的两件兜底（`WindowRecovery.Recover` + `ClearStaleWindowIcons`）从启动路径挪到 `DispatcherPriority.ApplicationIdle` 执行，并落一行「延后兜底完成 恢复=N 清理图标=M」作为执行证据。40 次采样显示这两件占启动 `hotkey` 阶段中位 **1746ms**；改后**启动 3274ms → 1276ms**（同一份代码、同机、单文件发布）
+- **实测否决 R2R**：`PublishReadyToRun=true` 后启动中位 **3268ms**，比不启用（**3148ms**）更慢 120ms；且 `[startup]` 内部累计占墙钟 96%，说明瓶颈在应用初始化而非 JIT。**不启用 ReadyToRun**
 - **诊断**：`Diagnostics.HandleCrashException` 不再调用 `Flush()`，改用新增的 `Drain()`。原实现一次可恢复异常就会 `CompleteAdding()` + `_flushed=true`，**之后所有日志被永久静默丢弃**，正好会把后续无声退出的证据一起抹掉；`Drain()` 只等队列排空，队列保持可用
 - **启动观测**：`AppShell.Initialize` 按阶段输出 `[startup]` 耗时（不改行为）。实测 1.25.8 在「加载场景」到「清理图标」之间有 **2.08 s** 无日志空档，归属待下次重启用该打点定位后再优化
 - **告警**：`AppResolver` 的 `allButtons` 委托参数改为可空，消除 `CS8625`，构建回到 0 警告
