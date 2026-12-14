@@ -64,4 +64,34 @@ public class UpdaterTests
     [Fact]
     public void 无下载项的清单抛出格式错误()
         => Assert.Throws<FormatException>(() => ReleaseManifest.Parse("{\"version\":\"1.25.0\"}"));
+
+    [Fact]
+    public void 没有暂存时应用直接被拒()
+        => Assert.Equal("没有已下载的更新", new UpdateCoordinator("1.25.1").Apply());
+
+    /// <summary>
+    /// 替换脚本必须自带三条硬约束——1.25.1 更新时踩到的坑：
+    /// 两份脚本并发复制 → 后一份撞锁 → 回滚把刚启动的新实例搞死，程序没起来。
+    /// </summary>
+    [Fact]
+    public void 替换脚本带互斥_版本自证_启动后不回滚()
+    {
+        string script = UpdateApplicator.BuildScript(
+            @"C:\app", @"C:\app\update\staging\files", @"C:\app\update\update.log", 4321, "1.25.2", 1234, "abc");
+
+        Assert.Contains("Local\\TaskbarDrawer.UpdateApply", script);   // 单实例互斥
+        Assert.Contains("$expectSize = 1234", script);                 // 复制后大小自证
+        Assert.Contains("$expectSha = 'abc'", script);                 // 复制后 sha256 自证
+        Assert.Contains("apply failed after launch", script);          // 启动后不再回滚覆盖
+        Assert.Contains("$oldPid = 4321", script);
+    }
+
+    [Theory]
+    [InlineData(0, "0 B")]
+    [InlineData(1023, "1023 B")]
+    [InlineData(1024, "1 KB")]
+    [InlineData(336131, "328 KB")]
+    [InlineData(1024 * 1024 * 3 / 2, "1.5 MB")]
+    public void 进度文案单位(long bytes, string expected)
+        => Assert.Equal(expected, TaskbarDrawer.UI.UpdateWindow.Describe(bytes));
 }

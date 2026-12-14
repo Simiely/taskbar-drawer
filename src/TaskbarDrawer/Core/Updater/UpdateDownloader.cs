@@ -6,6 +6,9 @@ using System.Security.Cryptography;
 
 namespace TaskbarDrawer.Core.Updater;
 
+/// <summary>传输进度：已接收字节 / 总字节。<c>Total</c> 为 0 表示服务器没给 Content-Length。</summary>
+public readonly record struct DownloadProgress(long Received, long Total);
+
 /// <summary>
 /// 下载一个发布资产到 staging：先直链、失败逐个试镜像；
 /// 下载完核对大小与 sha256，最后解压到 staging 目录。
@@ -35,6 +38,7 @@ public sealed class UpdateDownloader
         ReleaseInfo release,
         DirectoryInfo stagingRoot,
         IProgress<string>? progress,
+        IProgress<DownloadProgress>? transfer,
         CancellationToken token)
     {
         var urls = new List<string> { release.Windows.Url };
@@ -49,7 +53,7 @@ public sealed class UpdateDownloader
             try
             {
                 progress?.Report("下载更新包…");
-                await DownloadToFileAsync(url, archive, release.Windows.Size, progress, token);
+                await DownloadToFileAsync(url, archive, release.Windows.Size, progress, transfer, token);
                 Verify(archive, release.Windows);
                 break;
             }
@@ -81,6 +85,7 @@ public sealed class UpdateDownloader
         string target,
         long expectedSize,
         IProgress<string>? progress,
+        IProgress<DownloadProgress>? transfer,
         CancellationToken token)
     {
         using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
@@ -93,25 +98,21 @@ public sealed class UpdateDownloader
         await using var source = await response.Content.ReadAsStreamAsync(token);
         await using var output = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 256 * 1024, true);
 
+        long totalLength = declared ?? expectedSize;
         var buffer = new byte[256 * 1024];
         long total = 0;
-        int nextReport = 0;
         while (true)
         {
             int read = await source.ReadAsync(buffer, token);
             if (read == 0) break;
             await output.WriteAsync(buffer.AsMemory(0, read), token);
             total += read;
-            if (declared.HasValue && declared.Value > 0)
-            {
-                int percent = (int)(total * 100 / declared.Value);
-                if (percent >= nextReport)
-                {
-                    progress?.Report($"下载更新包… {percent}%");
-                    nextReport = percent + 10;
-                }
-            }
+            // 每读一块就报一次：包本身不大（几百 KB），按百分比节流反而看不到进度。
+            transfer?.Report(new DownloadProgress(total, totalLength));
         }
+
+        transfer?.Report(new DownloadProgress(total, totalLength > 0 ? totalLength : total));
+        progress?.Report("下载完成，校验中…");
 
         if (expectedSize > 0 && total != expectedSize)
             throw new IOException($"下载不完整：期望 {expectedSize}，实际 {total}");

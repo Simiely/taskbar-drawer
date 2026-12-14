@@ -820,7 +820,7 @@ public sealed partial class AppShell
     }
 
     /// <summary>
-    /// 在线更新：第一次点检查并下载，第二次点应用（替换 exe 并重启）。
+    /// 在线更新：检查 → 下载（进度窗里有百分比和速度）→ 自动应用并重启。
     /// 状态同时回写到面板与托盘，任一入口都能看到进展。
     /// </summary>
     private async Task CheckForUpdateAsync()
@@ -832,31 +832,76 @@ public sealed partial class AppShell
             return;
         }
         _updateBusy = true;
-        var progress = new Progress<string>(text =>
-        {
-            Diagnostics.Trace("update", $"PROGRESS {text}");
-            SetUpdateStatus(text);
-        });
+
+        var cts = new CancellationTokenSource();
+        UpdateWindow window = null;
+        // 用户点 X 关窗等于放弃更新；只有「已经在安装」之后才允许窗口消失而继续。
+        bool applying = false;
         try
         {
-            Diagnostics.Trace("update", "call SetUpdateStatus(检查更新…)");
+            window = new UpdateWindow();
+            window.CancelRequested += () => cts.Cancel();
+            window.Closed += (_, _) => { if (!applying) cts.Cancel(); };
+            window.Show();
+
+            var progress = new Progress<string>(text =>
+            {
+                SetUpdateStatus(text);
+                window?.SetStatus(text);
+            });
+            var transfer = new Progress<DownloadProgress>(window.SetTransfer);
+
             SetUpdateStatus("检查更新…");
-            Diagnostics.Trace("update", "call AdvanceAsync");
-            string result = await _updater.AdvanceAsync(progress);
-            Diagnostics.Trace("update", $"AdvanceAsync returned: {result}");
-            SetUpdateStatus(result);
-            Diagnostics.Trace("update", "done");
+            window.SetIndeterminate("正在读取发布清单…");
+            await _updater.CheckAndDownloadAsync(progress, transfer, cts.Token);
+
+            string version = _updater.StagedVersion;
+            if (version == null)
+            {
+                string latest = $"已是最新版本 {ShortVersion}";
+                SetUpdateStatus(latest);
+                window.Finish(latest);
+                return;
+            }
+
+            // 自动应用：下载完就直接替换并重启，不再要求用户点第二次。
+            // 多停 0.5 秒是让人看清「下载完成」这一帧，否则进度条一闪就重启了。
+            window.SetInstalling($"下载完成，正在安装 {version}…");
+            SetUpdateStatus($"正在安装 {version}…");
+            await Task.Delay(500);
+
+            applying = true;
+            window.SetInstalling($"正在安装 {version}，程序即将重启…");
+            string message = _updater.Apply();
+            SetUpdateStatus(message);
+            Diagnostics.Trace("update", $"apply launched: {message}");
+
+            await Task.Delay(700);
+            window.Close();
+
+            // 替换脚本正等着这个 pid 退出：主动退比等它 Stop-Process 干净，
+            // 也不会让用户对着「即将重启」干站十几秒。
+            Diagnostics.Trace("update", "Environment.Exit(0) 交给替换脚本");
+            Environment.Exit(0);
+        }
+        catch (OperationCanceledException)
+        {
+            Diagnostics.Trace("update", "CANCELLED");
+            SetUpdateStatus("已取消更新");
+            window?.Finish("已取消更新");
         }
         catch (Exception ex)
         {
             // 同步落盘：异步日志队列在进程被硬终止时会丢，这条不会。
             Diagnostics.Crash("update", ex);
             Diagnostics.Trace("update", $"EXCEPTION {ex.GetType().Name}: {ex.Message}");
-            throw;
+            SetUpdateStatus("更新失败：" + ex.Message);
+            window?.Finish("更新失败：" + ex.Message);
         }
         finally
         {
             _updateBusy = false;
+            cts.Dispose();
             Diagnostics.Trace("update", "LEAVE CheckForUpdateAsync");
         }
     }

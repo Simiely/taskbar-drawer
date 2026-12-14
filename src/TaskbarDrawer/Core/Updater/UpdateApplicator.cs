@@ -23,7 +23,7 @@ public static class UpdateApplicator
 
     public static DirectoryInfo StagingDirectory() => new(Path.Combine(AppDirectory(), "update", "staging"));
 
-    public static FileInfo WriteApplyScript(DirectoryInfo stagedFiles, string version)
+    public static FileInfo WriteApplyScript(DirectoryInfo stagedFiles, ReleaseInfo release)
     {
         string appDir = AppDirectory();
         string root = Path.Combine(appDir, "update");
@@ -31,7 +31,8 @@ public static class UpdateApplicator
         string logPath = Path.Combine(root, "update.log");
 
         string script = BuildScript(
-            Q(appDir), Q(stagedFiles.FullName), Q(logPath), Environment.ProcessId, Q(version));
+            Q(appDir), Q(stagedFiles.FullName), Q(logPath), Environment.ProcessId, Q(release.Version),
+            release.Windows.Size, Q(release.Windows.Sha256 ?? ""));
         Directory.CreateDirectory(root);
         File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         return new FileInfo(scriptPath);
@@ -52,7 +53,9 @@ public static class UpdateApplicator
 
     private static string Q(string value) => value.Replace("'", "''");
 
-    private static string BuildScript(string appDir, string staged, string logPath, int oldPid, string version)
+    /// <summary>生成替换脚本正文。internal 供单测直接断言脚本里的关键约束，不落盘。</summary>
+    internal static string BuildScript(
+        string appDir, string staged, string logPath, int oldPid, string version, long expectSize, string expectSha)
         => $$"""
 $ErrorActionPreference = 'Stop'
 $appDir = '{{appDir}}'
@@ -60,17 +63,30 @@ $staged = '{{staged}}'
 $exe = '{{ExeName}}'
 $oldPid = {{oldPid}}
 $logPath = '{{logPath}}'
+$expectSize = {{expectSize}}
+$expectSha = '{{expectSha}}'
 
 function Log([string]$m) {
   try { Add-Content -LiteralPath $logPath -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {}
 }
 function Launch([string]$path) { Start-Process -FilePath $path -WorkingDirectory $appDir }
 
+# 只允许一个 apply 脚本在跑：两份脚本同时往安装目录复制会互相撞锁，后一份失败后回滚，
+# 把前一份刚启动的新实例一起搞死（1.25.1 更新时真实踩到，程序直接没起来）。
+$mutex = New-Object System.Threading.Mutex($false, 'Local\TaskbarDrawer.UpdateApply')
+$owned = $false
+try { $owned = $mutex.WaitOne(0) } catch {}
+if (-not $owned) {
+  Log 'apply skipped: another apply is already running'
+  exit 0
+}
+
+$launched = $false
 try {
   Log 'apply v{{version}}: waiting for old process'
   for ($i = 0; $i -lt 40; $i++) {
     if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { break }
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 250
   }
   if (Get-Process -Id $oldPid -ErrorAction SilentlyContinue) {
     Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue
@@ -83,24 +99,54 @@ try {
   if (Test-Path -LiteralPath $current) { Copy-Item -LiteralPath $current -Destination $backup -Force }
 
   Log 'copy staged files'
-  Copy-Item -Path (Join-Path $staged '*') -Destination $appDir -Recurse -Force
+  for ($i = 0; $i -lt 10; $i++) {
+    try {
+      Copy-Item -Path (Join-Path $staged '*') -Destination $appDir -Recurse -Force
+      break
+    }
+    catch {
+      if ($i -eq 9) { throw }
+      Start-Sleep -Milliseconds 300
+    }
+  }
+
   if (-not (Test-Path -LiteralPath $current)) { throw '更新包缺少 TaskbarDrawer.exe' }
+
+  # 复制完先自证：大小与 sha256 都要对上才允许启动，别拿半个文件去跑。
+  $installed = Get-Item -LiteralPath $current
+  if ($expectSize -gt 0 -and $installed.Length -ne $expectSize) {
+    throw ('installed size mismatch: expect ' + $expectSize + ', got ' + $installed.Length)
+  }
+  if ($expectSha) {
+    $actual = (Get-FileHash -LiteralPath $current -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $expectSha) { throw ('installed sha256 mismatch: ' + $actual) }
+  }
 
   Log 'launch new version'
   Launch $current
+  $launched = $true
   Log 'apply done'
   Remove-Item -LiteralPath $staged -Recurse -Force -ErrorAction SilentlyContinue
 }
 catch {
   Log ('apply failed: ' + $_.Exception.Message)
-  $backup = Join-Path $appDir 'update\TaskbarDrawer.exe.bak'
-  $current = Join-Path $appDir $exe
-  if (Test-Path -LiteralPath $backup) {
-    Log 'rollback'
-    Copy-Item -LiteralPath $backup -Destination $current -Force
-    Launch $current
+  if ($launched) {
+    # 新版本已经拉起来了：绝不能再用旧文件覆盖安装目录，那会把运行中的实例搞死。
+    Log 'apply failed after launch: keep installed files'
+  }
+  else {
+    $backup = Join-Path $appDir 'update\TaskbarDrawer.exe.bak'
+    $current = Join-Path $appDir $exe
+    if (Test-Path -LiteralPath $backup) {
+      Log 'rollback'
+      Copy-Item -LiteralPath $backup -Destination $current -Force
+      Launch $current
+    }
   }
   exit 1
+}
+finally {
+  if ($owned) { try { $mutex.ReleaseMutex() } catch {} }
 }
 """;
 }

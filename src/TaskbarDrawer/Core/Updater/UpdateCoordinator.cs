@@ -24,6 +24,7 @@ public sealed class UpdateCoordinator
     private readonly string _currentVersion;
     private ReleaseInfo? _staged;
     private DirectoryInfo? _stagedFiles;
+    private bool _applied;
 
     public UpdateCoordinator(string currentVersion, HttpClient? http = null)
     {
@@ -34,30 +35,50 @@ public sealed class UpdateCoordinator
 
     public UpdateStage Stage => _staged == null ? UpdateStage.Idle : UpdateStage.Staged;
 
+    /// <summary>已暂存的版本号；null = 还没有可安装的新版本。</summary>
+    public string? StagedVersion => _staged?.Version;
+
     /// <summary>
-    /// 前进一步。返回给用户看的状态文案。
-    /// 空闲：检查版本，有新版则下载暂存；已暂存：写脚本并启动替换。
+    /// 检查清单并在有新版时下载解压到 staging。<b>不</b>负责应用——
+    /// 应用必须由调用方在「界面上已经告诉用户」之后单独调用 <see cref="Apply"/>，
+    /// 否则窗口还没来得及显示就重启了。
     /// </summary>
-    public async Task<string> AdvanceAsync(IProgress<string>? progress, CancellationToken token = default)
+    public async Task CheckAndDownloadAsync(
+        IProgress<string>? progress,
+        IProgress<DownloadProgress>? transfer,
+        CancellationToken token = default)
     {
-        if (_staged != null && _stagedFiles != null)
-            return Apply();
+        if (_applied) return;
+        if (_staged != null && _stagedFiles != null) return;   // 已经下载过，别重复下
 
         var release = await _downloader.FetchManifestAsync(ManifestUrl, token);
         if (!VersionOrder.IsNewer(release.Version, _currentVersion))
-            return "已是最新版本";
+        {
+            progress?.Report($"已是最新版本 {_currentVersion}");
+            return;
+        }
 
-        progress?.Report($"发现 {release.Version}，下载中…");
+        progress?.Report($"发现 {release.Version}，开始下载");
         _stagedFiles = await _downloader.DownloadAndStageAsync(
-            release, UpdateApplicator.StagingDirectory(), progress, token);
+            release, UpdateApplicator.StagingDirectory(), progress, transfer, token);
         _staged = release;
-        return $"{release.Version} 已就绪，再次点击应用";
+        progress?.Report($"{release.Version} 已下载完成");
     }
 
-    private string Apply()
+    /// <summary>
+    /// 应用已下载的更新：写替换脚本并启动它。
+    /// <b>幂等</b>——这个方法每被多调一次就会多起一个 PowerShell，
+    /// 两个脚本会同时往安装目录复制，后一个撞上「文件正被使用」然后回滚，把刚起来的新实例一起搞死
+    /// （1.25.1 更新时真实踩到过）。所以第一次之后一律拒绝。
+    /// </summary>
+    public string Apply()
     {
-        var script = UpdateApplicator.WriteApplyScript(_stagedFiles!, _staged!.Version);
+        if (_applied) return "正在更新，请稍候…";
+        if (_stagedFiles == null || _staged == null) return "没有已下载的更新";
+
+        _applied = true;
+        var script = UpdateApplicator.WriteApplyScript(_stagedFiles, _staged);
         UpdateApplicator.Launch(script);
-        return "正在更新，即将重启…";
+        return $"正在安装 {_staged.Version}，程序即将重启…";
     }
 }
