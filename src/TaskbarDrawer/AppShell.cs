@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using TaskbarDrawer.Core;
+using TaskbarDrawer.Core.Commands;
 using TaskbarDrawer.Core.Drop;
 using TaskbarDrawer.Core.Rules;
 using TaskbarDrawer.Core.Updater;
@@ -117,6 +118,8 @@ public sealed partial class AppShell : IDisposable
     public void Initialize()
     {
         _dispatcher = Dispatcher.CurrentDispatcher;
+        // 命令分派表在 Core，可单测；这里只把动作实现接上。
+        _commandDispatcher = new ShellCommandDispatcher(new CommandActions(this));
 
         // 启动分段计时：启动慢的时候先看这一段，别用整体感觉猜瓶颈。
         // 每阶段一行 [startup]，下次重启就能定位「2 秒花在哪」。
